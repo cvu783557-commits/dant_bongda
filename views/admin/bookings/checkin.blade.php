@@ -170,7 +170,8 @@
 <?php if ($error): ?><div class="alert alert-danger" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 
 <div class="alert alert-info checkin-info">
-    Check-in chỉ áp dụng cho đơn đã xác nhận trong ngày hôm nay. Khi check-in thành công, trạng thái đơn chuyển sang
+    Check-in chỉ áp dụng cho đơn đã xác nhận trong ngày hôm nay và mở từ <strong>20 phút trước giờ bắt đầu</strong>.
+    Check-in sớm hơn 20 phút sẽ không được phép. Khi check-in thành công, trạng thái đơn chuyển sang
     <strong>Đang sử dụng</strong>.
 </div>
 
@@ -280,8 +281,22 @@
                                 <a href="<?php echo route('admin/bookings/' . (int)$booking['id']); ?>"
                                    class="btn btn-sm btn-outline-secondary">Chi tiết</a>
                                 <?php if (!empty($canConfirm) && $date === date('Y-m-d')): ?>
-                                    <a href="<?php echo route('admin/check-in/' . (int)$booking['id']); ?>"
-                                       class="btn btn-sm btn-success">✅ Đối chiếu / Check-in</a>
+                                    <?php
+                                        $checkInStart = strtotime($date . ' ' . $booking['start_time']) - 20 * 60;
+                                        $checkInEnd = strtotime($date . ' ' . $booking['end_time']);
+                                        $canCheckInNow = time() >= $checkInStart && time() <= $checkInEnd;
+                                        $openTime = date('H:i', $checkInStart);
+                                    ?>
+                                    <?php if ($canCheckInNow): ?>
+                                        <a href="<?php echo route('admin/check-in/' . (int)$booking['id']); ?>"
+                                           class="btn btn-sm btn-success">✅ Đối chiếu / Check-in</a>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-sm btn-secondary"
+                                                disabled
+                                                title="<?php echo time() < $checkInStart ? 'Chỉ được check-in từ ' . $openTime : 'Đã quá thời gian check-in'; ?>">
+                                            ⏳ Chưa mở check-in
+                                        </button>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </td>
                         </tr>
