@@ -122,47 +122,33 @@
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <div>
                     <h5 class="fw-bold mb-1">Giá theo khung giờ</h5>
-                    <div class="text-muted small">Thêm hoặc chỉnh sửa giá từng giờ cho thứ 2-6 và thứ 7-chủ nhật.</div>
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-success btn-sm" id="fillTimePrices">Áp dụng giá mặc định</button>
-                    <button type="button" class="btn btn-success btn-sm" id="addTimePrice">+ Thêm khung giờ</button>
+                    <div class="text-muted small">Cố định 3 mức giá và áp dụng phụ phí riêng cho cuối tuần.</div>
                 </div>
             </div>
-            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3" id="timePriceList">
-                <?php foreach ($timePrices as $slot): ?>
-                    <?php
-                        $start = substr($slot['start_time'], 0, 5);
-                        $end = substr($slot['end_time'], 0, 5);
-                        $weekday = $slot['weekday_price'];
-                        $weekend = $slot['weekend_price'];
-                    ?>
-                    <div class="col time-price-row">
-                        <div class="border rounded p-3 h-100 bg-light">
-                            <div class="d-flex align-items-end gap-2 mb-2">
-                                <div class="flex-fill">
-                                    <label class="form-label small mb-1">Giờ bắt đầu</label>
-                                    <input type="time" name="time_prices[start][]" class="form-control time-start" value="<?php echo e($start); ?>" required>
-                                </div>
-                                <div class="flex-fill">
-                                    <label class="form-label small mb-1">Giờ kết thúc</label>
-                                    <input type="time" name="time_prices[end][]" class="form-control time-end" value="<?php echo e($end); ?>" required>
-                                </div>
-                                <button type="button" class="btn btn-outline-danger remove-time-price" title="Xóa khung giờ">×</button>
-                            </div>
-                            <div class="row g-2">
-                                <div class="col-6">
-                                    <label class="form-label small mb-1">Thứ 2 - 6</label>
-                                    <input type="number" name="time_prices[weekday][]" class="form-control time-weekday" min="0" value="<?php echo (int)$weekday; ?>">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label small mb-1">Thứ 7 - CN</label>
-                                    <input type="number" name="time_prices[weekend][]" class="form-control time-weekend" min="0" value="<?php echo (int)$weekend; ?>">
-                                </div>
-                            </div>
-                        </div>
+            <div class="row g-3">
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold">Giá đêm - sáng</label>
+                    <input type="number" name="fixed_prices[night]" class="form-control" min="0" value="<?php echo (int)($old['fixed_prices']['night'] ?? 250000); ?>" required>
+                    <div class="form-text">20:00 - 06:00</div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold">Giá ban ngày</label>
+                    <input type="number" name="fixed_prices[day]" class="form-control" min="0" value="<?php echo (int)($old['fixed_prices']['day'] ?? 275000); ?>" required>
+                    <div class="form-text">06:00 - 17:00</div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold">Giá giờ vàng</label>
+                    <input type="number" name="fixed_prices[golden]" class="form-control" min="0" value="<?php echo (int)($old['fixed_prices']['golden'] ?? 600000); ?>" required>
+                    <div class="form-text">17:00 - 20:00</div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label fw-semibold">Tăng giá cuối tuần</label>
+                    <div class="input-group">
+                        <input type="number" name="fixed_prices[weekend_extra]" class="form-control" min="0" max="100" value="<?php echo (int)($old['fixed_prices']['weekend_extra'] ?? 10); ?>" required>
+                        <span class="input-group-text">%</span>
                     </div>
-                <?php endforeach; ?>
+                    <div class="form-text">Thứ 7 - Chủ nhật</div>
+                </div>
             </div>
 
             <div class="d-flex gap-2 mt-4 justify-content-end">
@@ -173,50 +159,5 @@
     </div>
 </div>
 
-<script>
-(function () {
-    var list = document.getElementById('timePriceList');
-    var fillButton = document.getElementById('fillTimePrices');
-    var addButton = document.getElementById('addTimePrice');
-
-    function applyDefaults() {
-        document.querySelectorAll('.time-price-row').forEach(function (row) {
-            var startInput = row.querySelector('.time-start');
-            var hour = parseInt(startInput.value.substring(0, 2), 10);
-            row.querySelector('.time-weekday').value =
-                hour >= 17 && hour < 20 ? 600000 :
-                (hour >= 12 && hour < 17 ? 275000 :
-                (hour >= 20 ? 325000 : 250000));
-            row.querySelector('.time-weekend').value =
-                hour >= 17 && hour < 20 ? 600000 :
-                (hour >= 12 && hour < 17 ? 325000 :
-                (hour >= 20 ? 375000 : 300000));
-        });
-    }
-
-    function bindRemove(row) {
-        row.querySelector('.remove-time-price').addEventListener('click', function () {
-            row.remove();
-        });
-    }
-
-    if (fillButton) fillButton.addEventListener('click', applyDefaults);
-    document.querySelectorAll('.time-price-row').forEach(bindRemove);
-
-    if (addButton) addButton.addEventListener('click', function () {
-        var source = document.querySelector('.time-price-row');
-        var row = source
-            ? source.cloneNode(true)
-            : null;
-        if (!row) return;
-        row.querySelector('.time-start').value = '23:00';
-        row.querySelector('.time-end').value = '23:30';
-        row.querySelector('.time-weekday').value = '250000';
-        row.querySelector('.time-weekend').value = '300000';
-        bindRemove(row);
-        list.appendChild(row);
-    });
-})();
-</script>
 
 @endsection

@@ -259,6 +259,8 @@ class PitchController extends Controller
             + ((int)date('i', $earliestStartTimestamp) * 60);
         $pitches = [];
         foreach ($this->pitch->all('active') as $pitch) {
+            $start = ((int)substr($pitch['opening_time'] ?? '06:00:00', 0, 2) * 3600)
+                + ((int)substr($pitch['opening_time'] ?? '06:00:00', 3, 2) * 60);
             $baseSlots = $this->publicTimeSlots(
                 $pitch['opening_time'] ?? Booking::MIN_OPERATING_HOUR,
                 $pitch['closing_time'] ?? Booking::MAX_OPERATING_HOUR,

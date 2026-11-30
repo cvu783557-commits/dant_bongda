@@ -203,8 +203,51 @@ class PitchController extends Controller
         return $rows;
     }
 
+    private function fixedTimePrices(array $data)
+    {
+        $fixed = $data['fixed_prices'] ?? [];
+        $nightPrice = max(0, (int)($fixed['night'] ?? 250000));
+        $dayPrice = max(0, (int)($fixed['day'] ?? 275000));
+        $goldenPrice = max(0, (int)($fixed['golden'] ?? 600000));
+        $weekendExtra = max(0, min(100, (int)($fixed['weekend_extra'] ?? 10)));
+
+        $openingHour = (int)substr((string)($data['opening_time'] ?? '06:00'), 0, 2);
+        $closingValue = (string)($data['closing_time'] ?? '23:00');
+        $closingHour = $closingValue === '00:00'
+            ? 24
+            : (int)substr($closingValue, 0, 2);
+
+        $prices = [];
+        for ($hour = $openingHour; $hour < $closingHour; $hour++) {
+            if ($hour >= 24) break;
+            $start = sprintf('%02d:00', $hour);
+            $end = sprintf('%02d:00', $hour + 1);
+
+            if ($hour >= 17 && $hour < 20) {
+                $weekdayPrice = $goldenPrice;
+            } elseif ($hour >= 6 && $hour < 17) {
+                $weekdayPrice = $dayPrice;
+            } else {
+                $weekdayPrice = $nightPrice;
+            }
+
+            $weekendPrice = (int)round($weekdayPrice * (1 + $weekendExtra / 100));
+            $prices[] = [
+                'start_time' => $start . ':00',
+                'end_time' => $end . ':00',
+                'weekday_price' => $weekdayPrice,
+                'weekend_price' => $weekendPrice,
+            ];
+        }
+        return $prices;
+    }
+
     private function submittedTimePrices(array $data)
     {
+        if (isset($data['fixed_prices'])) {
+            return $this->fixedTimePrices($data);
+        }
+
         $prices = [];
         $starts = $data['time_prices']['start'] ?? [];
         $ends = $data['time_prices']['end'] ?? [];

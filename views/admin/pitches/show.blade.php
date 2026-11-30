@@ -144,46 +144,8 @@
         </div>
 
         <div class="admin-pitch-actions d-flex gap-2 flex-wrap">
-            <a href="<?php echo route('admin/pitches'); ?>" class="btn btn-outline-success">Xem đơn đặt sân</a>
             <a href="<?php echo route('admin/pitches/' . $pitch['id'] . '/edit'); ?>" class="btn btn-success">Sửa sân</a>
             <a href="<?php echo route('admin/pitches'); ?>" class="btn btn-outline-secondary">Danh sách sân</a>
-        </div>
-    </div>
-
-    <div class="admin-order-card mb-4">
-        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h5>Đơn đặt sắp tới</h5>
-            <button type="button" class="btn btn-sm btn-light border">Tắt cả đơn</button>
-        </div>
-        <div class="table-responsive">
-            <table class="table mb-0">
-                <thead>
-                    <tr>
-                        <th>Mã đơn</th>
-                        <th>Khách hàng</th>
-                        <th>Ngày / giờ</th>
-                        <th>Sân con</th>
-                        <th>Trạng thái</th>
-                        <th>Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>#000001</td>
-                        <td>
-                            <div class="fw-semibold">Nguyễn Văn A</div>
-                            <small class="text-muted">0901234567</small>
-                        </td>
-                        <td>
-                            <div>14/10/2026</div>
-                            <small class="text-muted">20:00 - 21:00 (1 giờ)</small>
-                        </td>
-                        <td>PB 1</td>
-                        <td><span class="status-badge green-tag">Đã duyệt</span></td>
-                        <td><a href="#" class="btn btn-sm btn-outline-primary">Xem đơn</a></td>
-                    </tr>
-                </tbody>
-            </table>
         </div>
     </div>
 

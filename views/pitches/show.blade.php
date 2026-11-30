@@ -194,6 +194,19 @@
                         'weekend' => (float)$priceRow['weekend_price'],
                     ];
                 }
+                $fixedPriceRows = [
+                    ['name' => 'Đêm - sáng', 'from' => '20:00', 'to' => '06:00', 'weekday' => 0, 'weekend' => 0],
+                    ['name' => 'Ban ngày', 'from' => '06:00', 'to' => '17:00', 'weekday' => 0, 'weekend' => 0],
+                    ['name' => 'Giờ vàng', 'from' => '17:00', 'to' => '20:00', 'weekday' => 0, 'weekend' => 0],
+                ];
+                foreach ($priceByHour as $slot) {
+                    $hour = (int)substr($slot['from'], 0, 2);
+                    $index = $hour >= 17 && $hour < 20 ? 2 : ($hour >= 6 && $hour < 17 ? 1 : 0);
+                    if ($fixedPriceRows[$index]['weekday'] === 0) {
+                        $fixedPriceRows[$index]['weekday'] = $slot['weekday'];
+                        $fixedPriceRows[$index]['weekend'] = $slot['weekend'];
+                    }
+                }
             ?>
             <div class="card border-0 bg-light mt-4">
                 <div class="card-body">
@@ -209,9 +222,12 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($priceByHour as $slot): ?>
+                                <?php foreach ($fixedPriceRows as $slot): ?>
                                     <tr>
-                                        <td><?php echo e($slot['from']); ?> - <?php echo e($slot['to']); ?></td>
+                                        <td>
+                                            <strong><?php echo e($slot['name']); ?></strong><br>
+                                            <span class="text-muted"><?php echo e($slot['from']); ?> - <?php echo e($slot['to']); ?></span>
+                                        </td>
                                         <td><?php echo formatMoney($slot['weekday']); ?></td>
                                         <td><?php echo formatMoney($slot['weekend']); ?></td>
                                     </tr>

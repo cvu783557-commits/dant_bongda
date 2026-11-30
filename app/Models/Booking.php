@@ -1423,6 +1423,17 @@ class Booking extends Model
         $booking = $this->find($id);
         if (!$booking) return ['success' => false, 'error' => 'Lịch đặt không tồn tại'];
 
+        if ($newStatus === self::STATUS_COMPLETED) {
+            $paid = (float)($booking['paid_amount'] ?? 0);
+            $total = (float)($booking['total_price'] ?? 0);
+            if ($paid + 0.001 < $total || $booking['payment_status'] !== self::PAY_PAID) {
+                return [
+                    'success' => false,
+                    'error' => 'Chưa thể hoàn thành: vui lòng ghi nhận thanh toán đủ số tiền trước.',
+                ];
+            }
+        }
+
         $valid = $this->isValidStatusTransition($booking['status'], $newStatus);
         if (!$valid['ok']) {
             return ['success' => false, 'error' => $valid['message']];
@@ -1562,11 +1573,11 @@ class Booking extends Model
 
     public function revenue($fromDate = null, $toDate = null)
     {
-        $sql = "SELECT COALESCE(SUM(paid_amount),0) AS total_revenue,
+        $sql = "SELECT COALESCE(SUM(CASE WHEN status <> ? THEN paid_amount ELSE 0 END),0) AS total_revenue,
                        COALESCE(SUM(CASE WHEN status <> ? THEN total_price ELSE 0 END),0) AS total_booked
                 FROM {$this->table}
                 WHERE 1=1";
-        $params = [self::STATUS_CANCELLED];
+        $params = [self::STATUS_CANCELLED, self::STATUS_CANCELLED];
         if ($fromDate) { $sql .= " AND booking_date >= ?"; $params[] = $fromDate; }
         if ($toDate)   { $sql .= " AND booking_date <= ?"; $params[] = $toDate; }
         $row = $this->connection->executeQuery($sql, $params)->fetchAssociative();
@@ -1579,6 +1590,91 @@ class Booking extends Model
     public function todayRevenue()
     {
         return $this->revenue(date('Y-m-d'), date('Y-m-d'));
+    }
+
+    public function revenueSeries(string $fromDate, string $toDate): array
+    {
+        $sql = "SELECT booking_date,
+                       COALESCE(SUM(CASE WHEN status <> ? THEN paid_amount ELSE 0 END), 0) AS total_revenue,
+                       COALESCE(SUM(CASE WHEN status <> ? THEN total_price ELSE 0 END), 0) AS total_booked
+                FROM {$this->table}
+                WHERE booking_date >= ? AND booking_date <= ?
+                GROUP BY booking_date
+                ORDER BY booking_date ASC";
+        $rows = $this->connection->executeQuery(
+            $sql,
+            [self::STATUS_CANCELLED, self::STATUS_CANCELLED, $fromDate, $toDate]
+        )->fetchAllAssociative();
+
+        $series = [];
+        foreach ($rows as $row) {
+            $series[$row['booking_date']] = [
+                'total_revenue' => (float)$row['total_revenue'],
+                'total_booked' => (float)$row['total_booked'],
+            ];
+        }
+        return $series;
+    }
+
+    public function mostBookedPitches(int $limit = 10, string $fromDate = '', string $toDate = ''): array
+    {
+        $limit = max(1, min($limit, 50));
+        $sql = "SELECT p.id, p.name, COUNT(b.id) AS booking_count,
+                       COALESCE(SUM(b.total_price), 0) AS total_value
+                FROM {$this->table} b
+                INNER JOIN pitches p ON p.id = b.pitch_id
+                WHERE b.status <> ?";
+        $params = [self::STATUS_CANCELLED];
+        if ($fromDate !== '') {
+            $sql .= " AND b.booking_date >= ?";
+            $params[] = $fromDate;
+        }
+        if ($toDate !== '') {
+            $sql .= " AND b.booking_date <= ?";
+            $params[] = $toDate;
+        }
+        $sql .= " GROUP BY p.id, p.name
+                ORDER BY booking_count DESC, total_value DESC, p.id ASC
+                LIMIT " . $limit;
+        $rows = $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
+
+        foreach ($rows as &$row) {
+            $row['booking_count'] = (int)$row['booking_count'];
+            $row['total_value'] = (float)$row['total_value'];
+        }
+        unset($row);
+        return $rows;
+    }
+
+    public function mostBookedHours(int $limit = 24, string $fromDate = '', string $toDate = ''): array
+    {
+        $limit = max(1, min($limit, 24));
+        $sql = "SELECT HOUR(b.start_time) AS hour_value,
+                       COUNT(*) AS booking_count,
+                       COALESCE(SUM(TIME_TO_SEC(TIMEDIFF(b.end_time, b.start_time)) / 3600), 0) AS total_hours
+                FROM {$this->table} b
+                WHERE b.status <> ?";
+        $params = [self::STATUS_CANCELLED];
+        if ($fromDate !== '') {
+            $sql .= " AND b.booking_date >= ?";
+            $params[] = $fromDate;
+        }
+        if ($toDate !== '') {
+            $sql .= " AND b.booking_date <= ?";
+            $params[] = $toDate;
+        }
+        $sql .= " GROUP BY HOUR(b.start_time)
+                ORDER BY booking_count DESC, hour_value ASC
+                LIMIT " . $limit;
+        $rows = $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
+
+        foreach ($rows as &$row) {
+            $row['booking_count'] = (int)$row['booking_count'];
+            $row['hour_value'] = (int)$row['hour_value'];
+            $row['total_hours'] = (float)$row['total_hours'];
+        }
+        unset($row);
+        return $rows;
     }
 
     public function countPitchesCurrentlyFree($date, $timeNow, $pitchModel)
