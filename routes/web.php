@@ -1,12 +1,14 @@
 <?php
 
 use App\Controllers\PitchController;
+use App\Controllers\PolicyController;
 use App\Controllers\Admin\AuthController;
 use App\Controllers\Admin\BookingController as AdminBookingController;
 use App\Controllers\Admin\CustomerController as AdminCustomerController;
 use App\Controllers\Admin\PitchController as AdminPitchController;
 use App\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Controllers\Admin\UserController as AdminUserController;
+use App\Controllers\Admin\PolicyController as AdminPolicyController;
 use Bramus\Router\Router;
 
 $router = new Router();
@@ -23,6 +25,7 @@ $router->get('/site-logo', static function () {
 
 // ====================== FRONTEND ======================
 $router->get('/',  PitchController::class . '@index');
+$router->get('/policies', PolicyController::class . '@index');
 $router->get('/schedule', PitchController::class . '@schedule');
 $router->get('/my-bookings', PitchController::class . '@myBookings');
 $router->post('/my-bookings/(\d+)/cancel-request', PitchController::class . '@requestCancellation');
@@ -135,6 +138,8 @@ $router->get('/admin/customers/detail',             AdminCustomerController::cla
 // Admin -> Quản lý tài khoản và phân quyền
 $router->get('/admin/users',                        AdminUserController::class . '@index');
 $router->post('/admin/users/(\d+)/access',           AdminUserController::class . '@updateAccess');
+$router->get('/admin/policies',                     AdminPolicyController::class . '@edit');
+$router->post('/admin/policies',                    AdminPolicyController::class . '@update');
 
 // ------------------------
 

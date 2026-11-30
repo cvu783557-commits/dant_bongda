@@ -95,6 +95,12 @@
         </li>
         <?php if (($currentUser['role'] ?? '') === 'ADMIN'): ?>
             <li class="nav-item mb-1">
+                <a class="nav-link text-dark <?php echo (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/policies') !== false) ? 'bg-success text-white' : ''; ?>"
+                   href="<?php echo route('admin/policies'); ?>">
+                    📜 Quản lý chính sách
+                </a>
+            </li>
+            <li class="nav-item mb-1">
                 <a class="nav-link text-dark <?php echo (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/users') !== false) ? 'bg-success text-white' : ''; ?>"
                    href="<?php echo route('admin/users'); ?>">
                     🔐 Tài khoản & phân quyền
