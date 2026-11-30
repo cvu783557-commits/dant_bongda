@@ -40,7 +40,15 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
 <?php if ($error): ?><div class="alert alert-danger" role="alert"><?php echo $error; ?></div><?php endif; ?>
 <?php if (!empty($booking['series_id'])): ?>
     <div class="alert alert-info" role="alert">
-        Lịch đặt theo tháng #<?php echo (int)$booking['series_id']; ?> — khung giờ này được giữ liên tục 30 ngày.
+        <?php if (($series['recurrence_type'] ?? 'daily_30') === 'weekdays'): ?>
+            Lịch đặt theo các ngày <?php echo e(implode(', ', $seriesWeekdayLabels)); ?> hàng tuần
+            trong tháng #<?php echo (int)$booking['series_id']; ?>.
+            <?php foreach ($seriesWeekdayTimeSlots as $timeLabel): ?>
+                <div><?php echo e($timeLabel); ?></div>
+            <?php endforeach; ?>
+        <?php else: ?>
+            Lịch đặt theo tháng #<?php echo (int)$booking['series_id']; ?> — khung giờ này được giữ liên tục 30 ngày.
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 

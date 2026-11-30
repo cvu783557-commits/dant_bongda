@@ -29,6 +29,16 @@
             border-color: #146c43;
             color: #fff;
         }
+        .weekday-slot-option {
+            border: 1px solid #ced4da;
+            border-radius: .375rem;
+            padding: .35rem .65rem;
+            white-space: nowrap;
+        }
+        .weekday-slot-option:has(input:checked) {
+            border-color: #198754;
+            background: #d1e7dd;
+        }
     </style>
     <link href="<?php echo route('site-theme'); ?>" rel="stylesheet">
 </head>
@@ -341,6 +351,7 @@
                             <select name="booking_mode" id="booking_mode" class="form-select">
                                 <option value="single" <?php echo ($old['booking_mode'] ?? 'single') === 'single' ? 'selected' : ''; ?>>Đặt một lần</option>
                                 <option value="monthly" <?php echo ($old['booking_mode'] ?? '') === 'monthly' ? 'selected' : ''; ?>>Đặt cố định theo tháng (đủ 30 ngày)</option>
+                                <option value="monthly_weekdays" <?php echo ($old['booking_mode'] ?? '') === 'monthly_weekdays' ? 'selected' : ''; ?>>Đặt cố định theo các ngày trong tuần của tháng</option>
                             </select>
                         </div>
 
@@ -352,15 +363,99 @@
                                        min="<?php echo date('Y-m-d'); ?>"
                                        value="<?php echo htmlspecialchars($old['booking_start_date'] ?? $bookingStartDate); ?>">
                             </div>
-                            <div class="col-12 small text-muted">
+                            <div class="col-12 small text-muted" id="dailyMonthlyHint">
                                 Khung giờ đã chọn được giữ liên tục <strong>30 ngày</strong> kể từ ngày bắt đầu
                                 (tính cả ngày nghỉ). Nếu có ngày bị đặt hoặc sân bị khóa, yêu cầu sẽ không được tạo
                                 để tránh giữ lịch thiếu buổi.
                             </div>
+                            <fieldset class="col-12 d-none" id="weekdayFields" disabled>
+                                <legend class="form-label fw-semibold mb-2">Các ngày trong tuần</legend>
+                                <div class="d-flex flex-wrap gap-3">
+                                    <?php
+                                        $weekdayOptions = [
+                                            1 => 'Thứ 2',
+                                            2 => 'Thứ 3',
+                                            3 => 'Thứ 4',
+                                            4 => 'Thứ 5',
+                                            5 => 'Thứ 6',
+                                            6 => 'Thứ 7',
+                                            7 => 'Chủ nhật',
+                                        ];
+                                        $oldWeekdays = array_map(
+                                            'intval',
+                                            is_array($old['booking_weekdays'] ?? null) ? $old['booking_weekdays'] : []
+                                        );
+                                    ?>
+                                    <?php foreach ($weekdayOptions as $weekday => $label): ?>
+                                        <div class="form-check">
+                                            <input class="form-check-input booking-weekday" type="checkbox"
+                                                   id="booking-weekday-<?php echo $weekday; ?>"
+                                                   name="booking_weekdays[]" value="<?php echo $weekday; ?>"
+                                                   <?php echo in_array($weekday, $oldWeekdays, true) ? 'checked' : ''; ?>>
+                                            <label class="form-check-label" for="booking-weekday-<?php echo $weekday; ?>">
+                                                <?php echo e($label); ?>
+                                            </label>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                                <div class="small text-muted mt-2">
+                                    Chọn ít nhất một thứ. Lịch được áp dụng từ ngày bắt đầu đến hết tháng đó.
+                                    Nếu một buổi bị đặt hoặc sân bị khóa, toàn bộ yêu cầu sẽ không được tạo.
+                                </div>
+                            </fieldset>
+                            <div class="col-12 d-none" id="weekdaySlotTable">
+                                <label class="form-label fw-semibold">Khung giờ theo từng thứ</label>
+                                <p class="small text-muted mb-2">
+                                    Chọn một hoặc nhiều khung giờ liền nhau cho mỗi thứ. Khung giờ lấy theo giờ hoạt động của sân.
+                                </p>
+                                <div class="table-responsive border rounded bg-white">
+                                    <table class="table table-sm table-bordered align-middle mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th scope="col">Thứ</th>
+                                                <th scope="col">Chọn khung giờ</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php
+                                                $oldWeekdaySlots = is_array($old['booking_weekday_slots'] ?? null)
+                                                    ? $old['booking_weekday_slots']
+                                                    : [];
+                                            ?>
+                                            <?php foreach ($weekdayOptions as $weekday => $label): ?>
+                                                <tr class="weekday-slot-row d-none" data-weekday-slot-row="<?php echo $weekday; ?>">
+                                                    <th scope="row" class="text-nowrap"><?php echo e($label); ?></th>
+                                                    <td>
+                                                        <div class="d-flex flex-wrap gap-2">
+                                                            <?php foreach ($hourSlots as $slotIndex => $slot): ?>
+                                                                <label class="weekday-slot-option">
+                                                                    <input class="form-check-input booking-weekday-slot me-1"
+                                                                           type="checkbox"
+                                                                           name="booking_weekday_slots[<?php echo $weekday; ?>][]"
+                                                                           value="<?php echo (int)$slotIndex; ?>"
+                                                                           data-weekday="<?php echo $weekday; ?>"
+                                                                           data-start="<?php echo e($slot['start']); ?>"
+                                                                           data-end="<?php echo e($slot['end']); ?>"
+                                                                           data-start-sec="<?php echo (int)$slot['start_sec']; ?>"
+                                                                           data-end-sec="<?php echo (int)$slot['end_sec']; ?>"
+                                                                           <?php echo in_array((string)$slotIndex, array_map('strval', is_array($oldWeekdaySlots[$weekday] ?? null) ? $oldWeekdaySlots[$weekday] : []), true) ? 'checked' : ''; ?>
+                                                                           disabled>
+                                                                    <?php echo e($slot['label']); ?>
+                                                                </label>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="small text-danger mt-2 d-none" id="weekdaySlotError" role="alert"></div>
+                            </div>
                             <div class="col-12 small text-success fw-semibold" id="monthlyRangePreview"></div>
                         </div>
 
-                        <div class="row g-3 mb-3">
+                        <div class="row g-3 mb-3" id="regularTimeFields">
                             <div class="col-6">
                                 <label class="form-label fw-semibold">Giờ bắt đầu <span class="text-danger">*</span></label>
                                 <input type="time" id="start_time" name="start_time"
@@ -379,7 +474,7 @@
                             </div>
                         </div>
 
-                        <div class="card border-0 bg-light mb-4">
+                        <div class="card border-0 bg-light mb-4" id="dailyAvailabilityTable">
                             <div class="card-body">
                                 <h6 class="fw-bold mb-3">Tình trạng Sân <?php echo (int)$courtNumber; ?> — Ngày <?php echo formatDate($date); ?></h6>
                                 <div class="row g-2">
@@ -599,12 +694,12 @@
     });
 
     const HOURLY_RATE = <?php echo json_encode((float)$pitch['price_per_hour']); ?>;
-    const SLOT_RATES = <?php echo json_encode(array_map(static function ($row) use ($date) {
-        $isWeekend = in_array((int)date('N', strtotime($date)), [6, 7], true);
+    const SLOT_RATES = <?php echo json_encode(array_map(static function ($row) {
         return [
             'start' => substr($row['start_time'], 0, 5),
             'end' => substr($row['end_time'], 0, 5),
-            'rate' => (float)($isWeekend ? $row['weekend_price'] : $row['weekday_price']),
+            'weekdayRate' => (float)$row['weekday_price'],
+            'weekendRate' => (float)$row['weekend_price'],
         ];
     }, $timePrices)); ?>;
     const PITCH_ID       = <?php echo (int)$pitch['id']; ?>;
@@ -622,6 +717,13 @@
     const startDateEl = document.getElementById('booking_start_date');
     const monthlyRangeEl = document.getElementById('monthlyRangePreview');
     const monthlyFields = document.getElementById('monthlyFields');
+    const weekdayFields = document.getElementById('weekdayFields');
+    const weekdaySlotTable = document.getElementById('weekdaySlotTable');
+    const regularTimeFields = document.getElementById('regularTimeFields');
+    const weekdaySlotError = document.getElementById('weekdaySlotError');
+    const weekdayInputs = [...document.querySelectorAll('.booking-weekday')];
+    const weekdaySlotRows = [...document.querySelectorAll('.weekday-slot-row')];
+    const weekdaySlotInputs = [...document.querySelectorAll('.booking-weekday-slot')];
     const quantityLabel = document.getElementById('quantityLabel');
     const quantityEl = document.getElementById('quantityDisplay');
     const slotButtons = [...document.querySelectorAll('.slot-select:not(:disabled)')];
@@ -646,17 +748,20 @@
     }
     function updateStartMinimum(){
         let minimum = OPENING_TIME.slice(0, 5);
-        if(modeEl.value !== 'monthly' && isToday){
+        if(modeEl.value === 'single' && isToday){
             const earliest = getEarliestStartTime();
             if(earliest > minimum) minimum = earliest;
         }
         startEl.min = minimum;
     }
 
-    function priceForPeriod(start, end){
+    function priceForPeriod(start, end, date = BOOKING_DATE){
         let startSeconds = timeToSec(start);
         let endSeconds = timeToSec(end);
         const openingSeconds = timeToSec(OPENING_TIME);
+        const [year, month, day] = date.split('-').map(Number);
+        const weekday = new Date(year, month - 1, day).getDay();
+        const isWeekend = weekday === 0 || weekday === 6;
         if (startSeconds !== null && startSeconds < openingSeconds) {
             startSeconds += 86400;
         }
@@ -681,7 +786,8 @@
             const overlapStart = Math.max(startSeconds, slotStart);
             const overlapEnd = Math.min(endSeconds, slotEnd);
             if (overlapEnd > overlapStart) {
-                total += ((overlapEnd - overlapStart) / 3600) * Number(slot.rate);
+                const rate = isWeekend ? slot.weekendRate : slot.weekdayRate;
+                total += ((overlapEnd - overlapStart) / 3600) * Number(rate);
             }
         });
         if (total === 0) {
@@ -728,7 +834,7 @@
             overlapEl.classList.remove('d-none');
             return;
         }
-        if(isLateSlot && modeEl.value === 'monthly'){
+        if(isLateSlot && modeEl.value !== 'single'){
             overlapEl.className = 'alert alert-warning mb-3';
             overlapEl.textContent = 'Khung giờ đang diễn ra chỉ áp dụng cho đặt một lần.';
             overlapEl.classList.remove('d-none');
@@ -754,44 +860,119 @@
     }
 
     const MONTHLY_DAYS = 30;
+    const WEEKDAY_LABELS = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+    function selectedWeekdays(){
+        return weekdayInputs.filter(input => input.checked).map(input => Number(input.value));
+    }
+    function selectedWeekdayRanges(){
+        const ranges = {};
+        let error = '';
+        selectedWeekdays().forEach(function(weekday){
+            const selected = weekdaySlotInputs
+                .filter(input => Number(input.dataset.weekday) === weekday && input.checked)
+                .sort((a, b) => Number(a.value) - Number(b.value));
+            if(!selected.length){
+                error = 'Chọn ít nhất một khung giờ cho mỗi thứ đã chọn.';
+                return;
+            }
+            for(let i = 1; i < selected.length; i++){
+                if(Number(selected[i - 1].dataset.endSec) !== Number(selected[i].dataset.startSec)){
+                    error = 'Các khung giờ được chọn trong cùng một thứ phải liền nhau.';
+                    return;
+                }
+            }
+            ranges[weekday] = {
+                start: selected[0].dataset.start,
+                end: selected[selected.length - 1].dataset.end,
+            };
+        });
+        return {ranges: ranges, error: error};
+    }
+    function syncWeekdaySlotRows(){
+        const isWeekdayMonthly = modeEl.value === 'monthly_weekdays';
+        weekdaySlotTable.classList.toggle('d-none', !isWeekdayMonthly);
+        weekdaySlotRows.forEach(row => {
+            const weekday = Number(row.dataset.weekdaySlotRow);
+            const enabled = isWeekdayMonthly && selectedWeekdays().includes(weekday);
+            row.classList.toggle('d-none', !enabled);
+            weekdaySlotInputs
+                .filter(input => Number(input.dataset.weekday) === weekday)
+                .forEach(input => { input.disabled = !enabled; });
+        });
+        const selection = selectedWeekdayRanges();
+        weekdaySlotError.textContent = selection.error;
+        weekdaySlotError.classList.toggle('d-none', !selection.error || !isWeekdayMonthly);
+    }
     function monthlyDates(){
         if(!startDateEl.value) return [];
         const parts = startDateEl.value.split('-').map(Number);
         if(parts.length !== 3 || parts.some(isNaN)) return [];
         const dates = [];
-        for(let i = 0; i < MONTHLY_DAYS; i++){
-            dates.push(new Date(parts[0], parts[1] - 1, parts[2] + i));
+        if(modeEl.value === 'monthly_weekdays'){
+            const weekdays = selectedWeekdays();
+            const date = new Date(parts[0], parts[1] - 1, parts[2]);
+            while(date.getMonth() === parts[1] - 1){
+                const weekday = date.getDay() || 7;
+                if(weekdays.includes(weekday)) dates.push(new Date(date));
+                date.setDate(date.getDate() + 1);
+            }
+        }else{
+            for(let i = 0; i < MONTHLY_DAYS; i++){
+                dates.push(new Date(parts[0], parts[1] - 1, parts[2] + i));
+            }
         }
         return dates;
     }
-    function monthlyOccurrenceCount(){
+    function validMonthlyDates(){
         const dates = monthlyDates();
-        if(!dates.length) return 0;
+        if(!dates.length) return [];
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const nowSec = new Date().getHours() * 3600 + new Date().getMinutes() * 60;
-        let count = 0;
-        dates.forEach(function(d){
-            if(d < today) return;
-            if(d.getTime() === today.getTime()
-                && timeToSec(startEl.value) !== null
-                && timeToSec(startEl.value) <= nowSec){
-                return;
+        const weekdayRanges = modeEl.value === 'monthly_weekdays'
+            ? selectedWeekdayRanges().ranges
+            : null;
+        return dates.filter(function(d){
+            if(d < today) return false;
+            if(d.getTime() === today.getTime()){
+                const weekday = d.getDay() || 7;
+                const startTime = modeEl.value === 'monthly_weekdays'
+                    ? weekdayRanges[weekday] && weekdayRanges[weekday].start
+                    : startEl.value;
+                if(timeToSec(startTime) !== null && timeToSec(startTime) <= nowSec){
+                    return false;
+                }
             }
-            count++;
+            return true;
         });
-        return count;
     }
+    function monthlyOccurrenceCount(){ return validMonthlyDates().length; }
     function fmtDate(d){
         return String(d.getDate()).padStart(2,'0') + '/'
             + String(d.getMonth() + 1).padStart(2,'0') + '/' + d.getFullYear();
     }
     function updateMonthlyRangePreview(){
-        if(modeEl.value !== 'monthly'){ monthlyRangeEl.textContent = ''; return; }
+        if(modeEl.value === 'single'){ monthlyRangeEl.textContent = ''; return; }
         const dates = monthlyDates();
-        if(!dates.length){ monthlyRangeEl.textContent = ''; return; }
-        monthlyRangeEl.textContent = 'Thời gian giữ sân: ' + fmtDate(dates[0]) + ' → '
-            + fmtDate(dates[dates.length - 1]) + ' (' + MONTHLY_DAYS + ' ngày)';
+        if(!dates.length){
+            monthlyRangeEl.textContent = modeEl.value === 'monthly_weekdays'
+                ? 'Chọn ít nhất một ngày trong tuần để xem số buổi.'
+                : '';
+            return;
+        }
+        const startParts = startDateEl.value.split('-').map(Number);
+        const rangeEnd = modeEl.value === 'monthly_weekdays'
+            ? new Date(startParts[0], startParts[1], 0)
+            : dates[dates.length - 1];
+        if(modeEl.value === 'monthly_weekdays'){
+            const selectedLabels = selectedWeekdays().map(day => WEEKDAY_LABELS[day % 7]);
+            monthlyRangeEl.textContent = 'Lịch lặp: ' + (selectedLabels.join(', ') || 'chưa chọn thứ')
+                + ' · ' + fmtDate(new Date(startParts[0], startParts[1] - 1, startParts[2]))
+                + ' → ' + fmtDate(rangeEnd) + ' (' + monthlyOccurrenceCount() + ' buổi)';
+        }else{
+            monthlyRangeEl.textContent = 'Thời gian giữ sân: ' + fmtDate(dates[0]) + ' → '
+                + fmtDate(dates[dates.length - 1]) + ' (' + MONTHLY_DAYS + ' ngày)';
+        }
     }
 
     function selectedServicesTotal(){
@@ -804,29 +985,60 @@
     }
 
     function recalc(){
-        const s = timeToSec(startEl.value);
-        const e = timeToSec(endEl.value);
-        const isMonthly = modeEl.value === 'monthly';
+        const isMonthly = modeEl.value !== 'single';
         const sessions = isMonthly ? monthlyOccurrenceCount() : 1;
         const serviceTotal = selectedServicesTotal() * sessions;
         serviceTotalEl.textContent = fmtMoney(serviceTotal);
+        if(modeEl.value === 'monthly_weekdays'){
+            const selection = selectedWeekdayRanges();
+            weekdaySlotError.textContent = selection.error;
+            weekdaySlotError.classList.toggle('d-none', !selection.error);
+            quantityEl.value = sessions + ' buổi';
+            if(selection.error || !selectedWeekdays().length){
+                totalEl.textContent = fmtMoney(0);
+                return {hours: null, sessions: sessions};
+            }
+            const perSessionServices = selectedServicesTotal();
+            const total = validMonthlyDates().reduce((sum, date) => {
+                const weekday = date.getDay() || 7;
+                const range = selection.ranges[weekday];
+                if(!range) return sum;
+                const bookingDate = date.getFullYear() + '-'
+                    + String(date.getMonth() + 1).padStart(2, '0') + '-'
+                    + String(date.getDate()).padStart(2, '0');
+                return sum + priceForPeriod(range.start, range.end, bookingDate) + perSessionServices;
+            }, 0);
+            totalEl.textContent = fmtMoney(total);
+            return {hours: 0, sessions: sessions};
+        }
+        const s = timeToSec(startEl.value);
+        const e = timeToSec(endEl.value);
         if(s === null || e === null || e <= s){
-            quantityEl.value = isMonthly ? sessions + ' ngày' : '0 giờ';
+            quantityEl.value = isMonthly
+                ? sessions + (modeEl.value === 'monthly_weekdays' ? ' buổi' : ' ngày')
+                : '0 giờ';
             totalEl.textContent = fmtMoney(0);
             return {hours: null, sessions: sessions};
         }
         const hours = (e - s) / 3600;
         quantityEl.value = isMonthly
-            ? sessions + ' ngày'
+            ? sessions + (modeEl.value === 'monthly_weekdays' ? ' buổi' : ' ngày')
             : hours.toFixed(2).replace(/\.?0+$/,'') + ' giờ';
-    const sessionTotal = priceForPeriod(startEl.value, endEl.value) + selectedServicesTotal();
-        const total = sessionTotal * sessions;
+        const perSessionServices = selectedServicesTotal();
+        const total = isMonthly
+            ? validMonthlyDates().reduce((sum, date) => {
+                const bookingDate = date.getFullYear() + '-'
+                    + String(date.getMonth() + 1).padStart(2, '0') + '-'
+                    + String(date.getDate()).padStart(2, '0');
+                return sum + priceForPeriod(startEl.value, endEl.value, bookingDate) + perSessionServices;
+            }, 0)
+            : priceForPeriod(startEl.value, endEl.value) + perSessionServices;
         totalEl.textContent = fmtMoney(total);
         return {hours: hours, sessions: sessions};
     }
 
     async function checkOverlap(){
-        if(modeEl.value === 'monthly'){
+        if(modeEl.value !== 'single'){
             overlapEl.classList.add('d-none');
             return true;
         }
@@ -886,12 +1098,25 @@
     }
 
     function updateMode(){
-        const isMonthly = modeEl.value === 'monthly';
+        const isMonthly = modeEl.value !== 'single';
+        const isWeekdayMonthly = modeEl.value === 'monthly_weekdays';
+        document.getElementById('dailyAvailabilityTable').classList.toggle('d-none', isWeekdayMonthly);
         monthlyFields.classList.toggle('d-none', !isMonthly);
+        document.getElementById('dailyMonthlyHint').classList.toggle('d-none', isWeekdayMonthly);
         startDateEl.disabled = !isMonthly;
         startDateEl.required = isMonthly;
+        weekdayFields.classList.toggle('d-none', !isWeekdayMonthly);
+        weekdayFields.disabled = !isWeekdayMonthly;
+        regularTimeFields.classList.toggle('d-none', isWeekdayMonthly);
+        startEl.disabled = isWeekdayMonthly;
+        endEl.disabled = isWeekdayMonthly;
+        startEl.required = !isWeekdayMonthly;
+        endEl.required = !isWeekdayMonthly;
+        syncWeekdaySlotRows();
         updateStartMinimum();
-        quantityLabel.textContent = isMonthly ? 'Số ngày đặt' : 'Số giờ thuê';
+        quantityLabel.textContent = isMonthly
+            ? (isWeekdayMonthly ? 'Số buổi đặt' : 'Số ngày đặt')
+            : 'Số giờ thuê';
         updateMonthlyRangePreview();
         recalc();
         checkOverlap();
@@ -932,6 +1157,16 @@
     slotButtons.forEach(button => button.addEventListener('click', () => selectSlot(button)));
     modeEl.addEventListener('change', updateMode);
     startDateEl.addEventListener('change', function(){ updateMonthlyRangePreview(); recalc(); });
+    weekdayInputs.forEach(input => input.addEventListener('change', function(){
+        syncWeekdaySlotRows();
+        updateMonthlyRangePreview();
+        recalc();
+    }));
+    weekdaySlotInputs.forEach(input => input.addEventListener('change', function(){
+        syncWeekdaySlotRows();
+        updateMonthlyRangePreview();
+        recalc();
+    }));
     syncSlotButtons();
     updateMode();
 
@@ -991,6 +1226,16 @@
     }
 
     form.addEventListener('submit', async function(e){
+        if(modeEl.value === 'monthly_weekdays'){
+            const selection = selectedWeekdayRanges();
+            if(!selectedWeekdays().length || selection.error){
+                e.preventDefault();
+                weekdaySlotError.textContent = selection.error || 'Chọn ít nhất một ngày trong tuần.';
+                weekdaySlotError.classList.remove('d-none');
+                weekdaySlotError.scrollIntoView({behavior: 'smooth', block: 'center'});
+                return;
+            }
+        }
         const valid = await checkOverlap();
         if(!valid){
             e.preventDefault();

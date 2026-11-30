@@ -297,6 +297,8 @@ function ensureMonthlyBookingSchema($pdo) {
         customer_id    INT NOT NULL,
         pitch_id       INT NOT NULL,
         booking_month  DATE NOT NULL,
+        recurrence_type ENUM('daily_30','weekdays') NOT NULL DEFAULT 'daily_30',
+        recurrence_weekdays VARCHAR(20) NULL,
         start_time     TIME NOT NULL,
         end_time       TIME NOT NULL,
         total_price    DECIMAL(12,0) NOT NULL DEFAULT 0,
@@ -317,6 +319,18 @@ function ensureMonthlyBookingSchema($pdo) {
         CONSTRAINT chk_booking_series_deposit CHECK (deposit >= 0),
         CONSTRAINT chk_booking_series_paid CHECK (paid_amount >= 0)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    if (!columnExists($pdo, 'booking_series', 'recurrence_type')) {
+        $pdo->exec("ALTER TABLE booking_series
+            ADD COLUMN recurrence_type ENUM('daily_30','weekdays') NOT NULL DEFAULT 'daily_30'
+            AFTER booking_month");
+        stepOK("Thêm loại lịch lặp cho booking_series");
+    }
+    if (!columnExists($pdo, 'booking_series', 'recurrence_weekdays')) {
+        $pdo->exec("ALTER TABLE booking_series
+            ADD COLUMN recurrence_weekdays VARCHAR(20) NULL AFTER recurrence_type");
+        stepOK("Thêm các thứ lặp cho booking_series");
+    }
 
     if (!columnExists($pdo, 'bookings', 'series_id')) {
         $pdo->exec("ALTER TABLE bookings ADD COLUMN series_id INT NULL AFTER pitch_id");

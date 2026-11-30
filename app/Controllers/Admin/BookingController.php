@@ -592,6 +592,9 @@ class BookingController extends Controller
                 $grouped[$key]['series_max_date'] = $sum['max_date'];
                 $grouped[$key]['total_price']     = $sum['total_price'];
                 $grouped[$key]['paid_amount']     = $sum['paid_amount'];
+                $grouped[$key]['recurrence_type'] = $sum['recurrence_type'];
+                $grouped[$key]['recurrence_weekdays'] = $sum['recurrence_weekdays'];
+                $grouped[$key]['weekday_time_slots'] = $sum['weekday_time_slots'];
             } else {
                 $grouped[$key]['series_count'] = 0;
             }
@@ -1032,9 +1035,17 @@ class BookingController extends Controller
 
         // Nếu booking thuộc gói đặt tháng, lấy tổng hợp cả gói để hiển thị & thanh toán.
         $seriesSummary = null;
+        $series = null;
+        $seriesWeekdayLabels = [];
+        $seriesWeekdayTimeSlots = [];
         if (!empty($booking['series_id'])) {
             $seriesMap = $this->booking->getSeriesSummary([(int)$booking['series_id']]);
             $seriesSummary = $seriesMap[(int)$booking['series_id']] ?? null;
+            $series = $this->booking->findSeries((int)$booking['series_id']);
+            $seriesWeekdayLabels = $series
+                ? Booking::formatWeekdayList($series['recurrence_weekdays'] ?? null)
+                : [];
+            $seriesWeekdayTimeSlots = $seriesSummary['weekday_time_slots'] ?? [];
         }
 
         $remaining = $seriesSummary
@@ -1062,6 +1073,9 @@ class BookingController extends Controller
             'remaining'       => $remaining,
             'hours'           => Booking::calcHoursDiff($booking['start_time'], $booking['end_time']),
             'seriesSummary'   => $seriesSummary,
+            'series'          => $series,
+            'seriesWeekdayLabels' => $seriesWeekdayLabels,
+            'seriesWeekdayTimeSlots' => $seriesWeekdayTimeSlots,
         ]);
     }
 

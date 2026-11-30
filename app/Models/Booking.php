@@ -78,6 +78,54 @@ class Booking extends Model
         ];
     }
 
+    public static function formatWeekdayList(?string $weekdays): array
+    {
+        $labels = [
+            1 => 'Thứ 2',
+            2 => 'Thứ 3',
+            3 => 'Thứ 4',
+            4 => 'Thứ 5',
+            5 => 'Thứ 6',
+            6 => 'Thứ 7',
+            7 => 'Chủ nhật',
+        ];
+        $days = array_filter(
+            array_map('intval', explode(',', (string)$weekdays)),
+            static fn ($day) => isset($labels[$day])
+        );
+        $days = array_values(array_unique($days));
+        sort($days);
+
+        return array_map(static fn ($day) => $labels[$day], $days);
+    }
+
+    public static function formatWeekdayTimeSlots(array $weekdayTimeSlots): array
+    {
+        $weekdayLabels = [
+            1 => 'Thứ 2',
+            2 => 'Thứ 3',
+            3 => 'Thứ 4',
+            4 => 'Thứ 5',
+            5 => 'Thứ 6',
+            6 => 'Thứ 7',
+            7 => 'Chủ nhật',
+        ];
+        ksort($weekdayTimeSlots);
+        $formatted = [];
+        foreach ($weekdayTimeSlots as $weekday => $timeRanges) {
+            $weekday = (int)$weekday;
+            if (!isset($weekdayLabels[$weekday]) || !is_array($timeRanges) || !$timeRanges) {
+                continue;
+            }
+            $timeRanges = array_values(array_unique(array_filter($timeRanges, 'is_string')));
+            if ($timeRanges) {
+                $formatted[] = $weekdayLabels[$weekday] . ': ' . implode(', ', $timeRanges);
+            }
+        }
+
+        return $formatted;
+    }
+
     public static function calcPaymentStatus($total, $deposit, $paid)
     {
         $total   = (float)$total;
@@ -729,11 +777,13 @@ class Booking extends Model
             );
 
             foreach ($occurrences as $occurrence) {
+                $occurrenceStart = $occurrence['start_time'] ?? $seriesData['start_time'];
+                $occurrenceEnd = $occurrence['end_time'] ?? $seriesData['end_time'];
                 $overlap = $this->checkOverlap(
                     $pitchId,
                     $occurrence['booking_date'],
-                    $seriesData['start_time'],
-                    $seriesData['end_time'],
+                    $occurrenceStart,
+                    $occurrenceEnd,
                     null,
                     $courtNumber
                 );
@@ -741,8 +791,8 @@ class Booking extends Model
                     $this->connection->rollBack();
                     return [
                         'success' => false,
-                        'error' => 'Khung giờ ' . substr($seriesData['start_time'], 0, 5) . '-'
-                            . substr($seriesData['end_time'], 0, 5) . ' ngày '
+                        'error' => 'Khung giờ ' . substr($occurrenceStart, 0, 5) . '-'
+                            . substr($occurrenceEnd, 0, 5) . ' ngày '
                             . date('d/m/Y', strtotime($occurrence['booking_date']))
                             . ' đã được đặt.',
                     ];
@@ -751,8 +801,8 @@ class Booking extends Model
                 $lockOverlap = $this->checkPitchLockOverlap(
                     $pitchId,
                     $occurrence['booking_date'],
-                    $seriesData['start_time'],
-                    $seriesData['end_time'],
+                    $occurrenceStart,
+                    $occurrenceEnd,
                     $courtNumber
                 );
                 if ($lockOverlap) {
@@ -768,14 +818,17 @@ class Booking extends Model
 
             $this->connection->executeStatement(
                 "INSERT INTO booking_series
-                    (customer_id, pitch_id, court_number, booking_month, start_time, end_time,
+                    (customer_id, pitch_id, court_number, booking_month, recurrence_type, recurrence_weekdays,
+                     start_time, end_time,
                      total_price, deposit, paid_amount, payment_method, payment_status, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'vnpay', ?, NOW())",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'vnpay', ?, NOW())",
                 [
                     (int)$seriesData['customer_id'],
                     $pitchId,
                     $courtNumber,
                     $seriesData['booking_month'],
+                    $seriesData['recurrence_type'] ?? 'daily_30',
+                    $seriesData['recurrence_weekdays'] ?? null,
                     $seriesData['start_time'],
                     $seriesData['end_time'],
                     (float)$seriesData['total_price'],
@@ -798,8 +851,8 @@ class Booking extends Model
                         $pitchId,
                         $courtNumber,
                         $occurrence['booking_date'],
-                        $seriesData['start_time'],
-                        $seriesData['end_time'],
+                        $occurrence['start_time'] ?? $seriesData['start_time'],
+                        $occurrence['end_time'] ?? $seriesData['end_time'],
                         (float)$occurrence['total_price'],
                         (float)$occurrence['deposit'],
                         self::PAY_UNPAID,
@@ -896,21 +949,49 @@ class Booking extends Model
         }
         $placeholders = implode(',', array_fill(0, count($seriesIds), '?'));
         $rows = $this->connection->executeQuery(
-            "SELECT series_id,
+            "SELECT b.series_id,
                     COUNT(*) AS count,
-                    MIN(booking_date) AS min_date,
-                    MAX(booking_date) AS max_date,
-                    SUM(total_price) AS total_price,
-                    SUM(paid_amount) AS paid_amount,
-                    SUM(deposit) AS deposit
-             FROM {$this->table}
-             WHERE series_id IN ({$placeholders})
-             GROUP BY series_id",
+                    MIN(b.booking_date) AS min_date,
+                    MAX(b.booking_date) AS max_date,
+                    SUM(b.total_price) AS total_price,
+                    SUM(b.paid_amount) AS paid_amount,
+                    SUM(b.deposit) AS deposit,
+                    MAX(s.recurrence_type) AS recurrence_type,
+                    MAX(s.recurrence_weekdays) AS recurrence_weekdays
+             FROM {$this->table} b
+             LEFT JOIN booking_series s ON s.id = b.series_id
+             WHERE b.series_id IN ({$placeholders})
+             GROUP BY b.series_id",
             $seriesIds
         )->fetchAllAssociative();
 
+        $weekdaySeriesIds = [];
+        foreach ($rows as $row) {
+            if (($row['recurrence_type'] ?? '') === 'weekdays') {
+                $weekdaySeriesIds[] = (int)$row['series_id'];
+            }
+        }
+        $weekdayTimeSlots = [];
+        if ($weekdaySeriesIds) {
+            $weekdayPlaceholders = implode(',', array_fill(0, count($weekdaySeriesIds), '?'));
+            $timeRows = $this->connection->executeQuery(
+                "SELECT DISTINCT series_id, booking_date, start_time, end_time
+                 FROM {$this->table}
+                 WHERE series_id IN ({$weekdayPlaceholders})
+                 ORDER BY booking_date ASC, start_time ASC",
+                $weekdaySeriesIds
+            )->fetchAllAssociative();
+            foreach ($timeRows as $timeRow) {
+                $seriesId = (int)$timeRow['series_id'];
+                $weekday = (int)date('N', strtotime($timeRow['booking_date']));
+                $range = substr($timeRow['start_time'], 0, 5) . '–' . substr($timeRow['end_time'], 0, 5);
+                $weekdayTimeSlots[$seriesId][$weekday][] = $range;
+            }
+        }
+
         $map = [];
         foreach ($rows as $row) {
+            $seriesId = (int)$row['series_id'];
             $map[(int)$row['series_id']] = [
                 'count'       => (int)$row['count'],
                 'min_date'    => $row['min_date'],
@@ -918,6 +999,11 @@ class Booking extends Model
                 'total_price' => (float)$row['total_price'],
                 'paid_amount' => (float)$row['paid_amount'],
                 'deposit'     => (float)$row['deposit'],
+                'recurrence_type' => $row['recurrence_type'] ?? 'daily_30',
+                'recurrence_weekdays' => $row['recurrence_weekdays'] ?? null,
+                'weekday_time_slots' => self::formatWeekdayTimeSlots(
+                    $weekdayTimeSlots[$seriesId] ?? []
+                ),
             ];
         }
         return $map;

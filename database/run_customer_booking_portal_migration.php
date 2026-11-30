@@ -26,6 +26,8 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS booking_series (
     customer_id INT NOT NULL,
     pitch_id INT NOT NULL,
     booking_month DATE NOT NULL,
+    recurrence_type ENUM('daily_30','weekdays') NOT NULL DEFAULT 'daily_30',
+    recurrence_weekdays VARCHAR(20) NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
     total_price DECIMAL(12,0) NOT NULL DEFAULT 0,

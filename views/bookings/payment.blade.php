@@ -65,12 +65,26 @@
                 <dd class="col-sm-7">
                     <?php if (!empty($checkout['series_id'])): ?>
                         Từ <?php echo e(formatDate($checkout['booking_month'])); ?> đến <?php echo e(formatDate($checkout['booking_end_date'] ?? $checkout['booking_month'])); ?>
-                        (<?php echo (int)$checkout['booking_count']; ?> ngày)
+                        (<?php echo (int)$checkout['booking_count']; ?> <?php echo ($checkout['recurrence_type'] ?? '') === 'weekdays' ? 'buổi' : 'ngày'; ?>)
                     <?php else: ?>
                         <?php echo e(formatDate($booking['booking_date'])); ?>
                     <?php endif; ?>
-                    · <?php echo e(formatTime($booking['start_time'])); ?>–<?php echo e(formatTime($booking['end_time'])); ?>
+                    <?php if (($checkout['recurrence_type'] ?? '') !== 'weekdays'): ?>
+                        · <?php echo e(formatTime($booking['start_time'])); ?>–<?php echo e(formatTime($booking['end_time'])); ?>
+                    <?php endif; ?>
                 </dd>
+                <?php if (($checkout['recurrence_type'] ?? '') === 'weekdays' && !empty($checkout['booking_weekday_labels'])): ?>
+                    <dt class="col-sm-5">Ngày lặp hàng tuần</dt>
+                    <dd class="col-sm-7"><?php echo e(implode(', ', $checkout['booking_weekday_labels'])); ?></dd>
+                <?php endif; ?>
+                <?php if (($checkout['recurrence_type'] ?? '') === 'weekdays' && !empty($checkout['booking_weekday_time_labels'])): ?>
+                    <dt class="col-sm-5">Khung giờ theo thứ</dt>
+                    <dd class="col-sm-7">
+                        <?php foreach ($checkout['booking_weekday_time_labels'] as $timeLabel): ?>
+                            <div><?php echo e($timeLabel); ?></div>
+                        <?php endforeach; ?>
+                    </dd>
+                <?php endif; ?>
                 <dt class="col-sm-5">Tổng tiền</dt>
                 <dd class="col-sm-7"><?php echo e(formatMoney($checkout['total_price'])); ?></dd>
             </dl>

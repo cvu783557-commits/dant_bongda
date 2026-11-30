@@ -94,15 +94,28 @@
                 <dd class="col-sm-7"><?php echo e($pitch['name']); ?> — Sân <?php echo (int)$courtNumber; ?></dd>
                 <dt class="col-sm-5">Ngày / tháng</dt>
                 <dd class="col-sm-7">
-                    <?php if ($bookingMode === 'monthly'): ?>
+                    <?php if ($bookingMode !== 'single'): ?>
                         Từ <?php echo e(formatDate($bookingStartDate)); ?> đến <?php echo e(formatDate($bookingEndDate)); ?>
-                        (<?php echo (int)$bookingCount; ?> ngày)
+                        (<?php echo (int)$bookingCount; ?> <?php echo $bookingMode === 'monthly_weekdays' ? 'buổi' : 'ngày'; ?>)
                     <?php else: ?>
                         <?php echo e(formatDate($bookingDate)); ?>
                     <?php endif; ?>
                 </dd>
-                <dt class="col-sm-5">Giờ</dt>
-                <dd class="col-sm-7"><?php echo e($startTime); ?>–<?php echo e($endTime); ?></dd>
+                <?php if ($bookingMode === 'monthly_weekdays' && !empty($bookingWeekdayLabels)): ?>
+                    <dt class="col-sm-5">Ngày lặp hàng tuần</dt>
+                    <dd class="col-sm-7"><?php echo e(implode(', ', $bookingWeekdayLabels)); ?></dd>
+                <?php endif; ?>
+                <?php if ($bookingMode === 'monthly_weekdays' && !empty($bookingWeekdayTimeLabels)): ?>
+                    <dt class="col-sm-5">Khung giờ theo thứ</dt>
+                    <dd class="col-sm-7">
+                        <?php foreach ($bookingWeekdayTimeLabels as $timeLabel): ?>
+                            <div><?php echo e($timeLabel); ?></div>
+                        <?php endforeach; ?>
+                    </dd>
+                <?php else: ?>
+                    <dt class="col-sm-5">Giờ</dt>
+                    <dd class="col-sm-7"><?php echo e($startTime); ?>–<?php echo e($endTime); ?></dd>
+                <?php endif; ?>
                 <dt class="col-sm-5">Tổng tiền</dt>
                 <dd class="col-sm-7"><?php echo e(formatMoney($total)); ?></dd>
                 <dt class="col-sm-5">Tiền cọc dự kiến</dt>

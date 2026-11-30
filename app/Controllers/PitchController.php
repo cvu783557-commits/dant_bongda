@@ -23,6 +23,15 @@ class PitchController extends Controller
     private const CHECKOUT_TTL_SECONDS = 300;
     // Số ngày cố định cho gói "Đặt cố định theo tháng" (đủ 30 ngày liên tiếp kể từ ngày bắt đầu).
     private const MONTHLY_BOOKING_DAYS = 30;
+    private const WEEKDAY_LABELS = [
+        1 => 'Thứ 2',
+        2 => 'Thứ 3',
+        3 => 'Thứ 4',
+        4 => 'Thứ 5',
+        5 => 'Thứ 6',
+        6 => 'Thứ 7',
+        7 => 'Chủ nhật',
+    ];
 
     protected $pitch;
     protected $booking;
@@ -569,27 +578,53 @@ class PitchController extends Controller
         keepOld($data);
         $bookingMode = $data['booking_mode'] ?? 'single';
         $data['booking_mode'] = $bookingMode;
+        $isMonthly = in_array($bookingMode, ['monthly', 'monthly_weekdays'], true);
+        $isWeekdayMonthly = $bookingMode === 'monthly_weekdays';
         $data['court_number'] = $data['court_number'] ?? '1';
         $rules = [
-            'booking_mode'   => 'required|in:single,monthly',
+            'booking_mode'   => 'required|in:single,monthly,monthly_weekdays',
             'pitch_id'       => 'required|integer',
             'court_number'   => 'required|integer|min:1',
-            'start_time'     => 'required|regex:/^\d{2}:\d{2}$/',
-            'end_time'       => 'required|regex:/^\d{2}:\d{2}$/',
             'notes'          => 'nullable|max:500',
         ];
+        if (!$isWeekdayMonthly) {
+            $rules['start_time'] = 'required|regex:/^\d{2}:\d{2}$/';
+            $rules['end_time'] = 'required|regex:/^\d{2}:\d{2}$/';
+        }
         if ($detailsToken !== null) {
             $rules['customer_name'] = 'required|min:2|max:100';
             $rules['customer_phone'] = 'required|regex:/^0[0-9]{9,10}$/';
             $rules['customer_email'] = 'nullable|email';
         }
-        if ($bookingMode === 'monthly') {
+        if ($isMonthly) {
             $rules['booking_start_date'] = 'required|regex:/^\d{4}-\d{2}-\d{2}$/';
         } else {
             $rules['booking_date'] = 'required|date';
         }
 
         $errors = $this->validate($this->validator, $data, $rules);
+        $selectedWeekdays = [];
+        if ($isWeekdayMonthly) {
+            $weekdayInput = $data['booking_weekdays'] ?? null;
+            if (!is_array($weekdayInput) || !$weekdayInput) {
+                $errors['booking_weekdays'] = 'Chọn ít nhất một ngày trong tuần.';
+            } else {
+                foreach ($weekdayInput as $weekday) {
+                    if (!is_scalar($weekday) || !preg_match('/^[1-7]$/', (string)$weekday)) {
+                        $errors['booking_weekdays'] = 'Ngày trong tuần được chọn không hợp lệ.';
+                        break;
+                    }
+                    $weekday = (int)$weekday;
+                    if (in_array($weekday, $selectedWeekdays, true)) {
+                        $errors['booking_weekdays'] = 'Ngày trong tuần không được chọn lặp lại.';
+                        break;
+                    }
+                    $selectedWeekdays[] = $weekday;
+                }
+                sort($selectedWeekdays);
+            }
+            $data['booking_weekdays'] = array_map('strval', $selectedWeekdays);
+        }
 
         $pitch = $this->pitch->find((int)($data['pitch_id'] ?? 0));
         if (!$pitch || $pitch['status'] !== 'active') {
@@ -599,6 +634,69 @@ class PitchController extends Controller
         }
         $courtNumber = max(1, (int)$data['court_number']);
 
+        $weekdayTimeRanges = [];
+        $weekdayTimeLabels = [];
+        if ($isWeekdayMonthly && $pitch) {
+            $slotOptions = $this->publicTimeSlots(
+                $pitch['opening_time'] ?? Booking::MIN_OPERATING_HOUR,
+                $pitch['closing_time'] ?? Booking::MAX_OPERATING_HOUR,
+                (int)$pitch['id']
+            );
+            $slotSelections = $data['booking_weekday_slots'] ?? null;
+            if (!is_array($slotSelections)) {
+                $errors['booking_weekday_slots'] = 'Chọn khung giờ cho từng thứ đã chọn.';
+            } else {
+                foreach ($slotSelections as $weekday => $selectedSlots) {
+                    if (!is_scalar($weekday)
+                        || !preg_match('/^[1-7]$/', (string)$weekday)
+                        || !in_array((int)$weekday, $selectedWeekdays, true)) {
+                        $errors['booking_weekday_slots'] = 'Khung giờ được gửi cho thứ không được chọn.';
+                        break;
+                    }
+                }
+
+                foreach ($selectedWeekdays as $weekday) {
+                    $selectedSlots = $slotSelections[$weekday] ?? null;
+                    if (!is_array($selectedSlots) || !$selectedSlots) {
+                        $errors['booking_weekday_slots'] = 'Chọn ít nhất một khung giờ cho mỗi thứ đã chọn.';
+                        break;
+                    }
+                    $selectedIndices = [];
+                    foreach ($selectedSlots as $slotIndex) {
+                        if (!is_scalar($slotIndex)
+                            || !ctype_digit((string)$slotIndex)
+                            || !array_key_exists((int)$slotIndex, $slotOptions)) {
+                            $errors['booking_weekday_slots'] = 'Có khung giờ không hợp lệ.';
+                            break 2;
+                        }
+                        $slotIndex = (int)$slotIndex;
+                        if (in_array($slotIndex, $selectedIndices, true)) {
+                            $errors['booking_weekday_slots'] = 'Khung giờ không được chọn lặp lại.';
+                            break 2;
+                        }
+                        $selectedIndices[] = $slotIndex;
+                    }
+                    sort($selectedIndices);
+                    $selectedSlots = array_map(
+                        static fn ($index) => $slotOptions[$index],
+                        $selectedIndices
+                    );
+                    for ($index = 1, $count = count($selectedSlots); $index < $count; $index++) {
+                        if ($selectedSlots[$index - 1]['end_sec'] !== $selectedSlots[$index]['start_sec']) {
+                            $errors['booking_weekday_slots'] = 'Các khung giờ trong cùng một thứ phải liền nhau.';
+                            break 2;
+                        }
+                    }
+                    $weekdayTimeRanges[$weekday] = [
+                        'start' => $selectedSlots[0]['start'],
+                        'end' => $selectedSlots[count($selectedSlots) - 1]['end'],
+                    ];
+                    $weekdayTimeLabels[$weekday] = self::WEEKDAY_LABELS[$weekday] . ': '
+                        . $weekdayTimeRanges[$weekday]['start'] . '–' . $weekdayTimeRanges[$weekday]['end'];
+                }
+            }
+        }
+
         $bookingDate = $data['booking_date'] ?? '';
         $startTime   = trim($data['start_time'] ?? '') . ':00';
         $endTime     = trim($data['end_time']   ?? '') . ':00';
@@ -607,8 +705,9 @@ class PitchController extends Controller
 
         $occurrenceDates = [];
         $bookingStartDate = '';
+        $bookingPeriodEndDate = '';
 
-        if (empty($errors) && $bookingMode === 'monthly') {
+        if (empty($errors) && $isMonthly) {
             $bookingStartDate = $data['booking_start_date'] ?? '';
             $startDateObj = \DateTime::createFromFormat('!Y-m-d', $bookingStartDate);
             $startDateValid = $startDateObj && $startDateObj->format('Y-m-d') === $bookingStartDate;
@@ -616,15 +715,47 @@ class PitchController extends Controller
                 $errors['booking_start_date'] = 'Ngày bắt đầu không hợp lệ';
             } elseif ($bookingStartDate < date('Y-m-d')) {
                 $errors['booking_start_date'] = 'Ngày bắt đầu không được trong quá khứ';
-            } elseif ($bookingStartDate === date('Y-m-d')
-                && strtotime($bookingStartDate . ' ' . $startTime) < time()) {
-                $errors['booking_start_date'] = 'Giờ bắt đầu hôm nay đã qua, vui lòng chọn ngày bắt đầu từ ngày mai';
             } else {
-                // Gói đặt cố định luôn đủ 30 ngày liên tiếp kể từ ngày bắt đầu.
-                for ($i = 0; $i < self::MONTHLY_BOOKING_DAYS; $i++) {
-                    $occurrenceDates[] = date('Y-m-d', strtotime($bookingStartDate . " +{$i} days"));
+                if ($isWeekdayMonthly) {
+                    $periodEnd = (clone $startDateObj)->modify('first day of next month');
+                    $bookingPeriodEndDate = (clone $periodEnd)->modify('-1 day')->format('Y-m-d');
+                    for ($occurrenceDate = clone $startDateObj; $occurrenceDate < $periodEnd; $occurrenceDate->modify('+1 day')) {
+                        if (in_array((int)$occurrenceDate->format('N'), $selectedWeekdays, true)) {
+                            $occurrenceDateString = $occurrenceDate->format('Y-m-d');
+                            $weekdayRange = $weekdayTimeRanges[(int)$occurrenceDate->format('N')] ?? null;
+                            if ($weekdayRange
+                                && $occurrenceDateString === date('Y-m-d')
+                                && strtotime($occurrenceDateString . ' ' . $weekdayRange['start']) < time()) {
+                                continue;
+                            }
+                            $occurrenceDates[] = $occurrenceDateString;
+                        }
+                    }
+                } else {
+                    // Gói đặt cố định giữ lịch đủ 30 ngày liên tiếp kể từ ngày bắt đầu.
+                    $bookingPeriodEndDate = date(
+                        'Y-m-d',
+                        strtotime($bookingStartDate . ' +' . (self::MONTHLY_BOOKING_DAYS - 1) . ' days')
+                    );
+                    for ($i = 0; $i < self::MONTHLY_BOOKING_DAYS; $i++) {
+                        $occurrenceDates[] = date('Y-m-d', strtotime($bookingStartDate . " +{$i} days"));
+                    }
                 }
-                $bookingDate = $occurrenceDates[0];
+                if (!$occurrenceDates) {
+                    $errors['booking_weekdays'] = 'Không còn ngày nào khớp với thứ đã chọn trong tháng này.';
+                    $bookingDate = $bookingStartDate;
+                } else {
+                    $bookingDate = $occurrenceDates[0];
+                    if ($isWeekdayMonthly) {
+                        $firstWeekday = (int)date('N', strtotime($bookingDate));
+                        $startTime = $weekdayTimeRanges[$firstWeekday]['start'] . ':00';
+                        $endTime = $weekdayTimeRanges[$firstWeekday]['end'] . ':00';
+                        $data['start_time'] = substr($startTime, 0, 5);
+                        $data['end_time'] = substr($endTime, 0, 5);
+                    } elseif ($bookingDate === date('Y-m-d') && strtotime($bookingDate . ' ' . $startTime) < time()) {
+                        $errors['booking_start_date'] = 'Giờ bắt đầu hôm nay đã qua, vui lòng chọn ngày khác';
+                    }
+                }
             }
         } elseif (empty($errors) && $bookingDate) {
             $today = date('Y-m-d');
@@ -633,7 +764,7 @@ class PitchController extends Controller
             }
         }
 
-        if (empty($errors)) {
+        if (empty($errors) && !$isWeekdayMonthly) {
             $pitchOpening = $pitch['opening_time'] ?? Booking::MIN_OPERATING_HOUR;
             $pitchClosing = $pitch['closing_time'] ?? Booking::MAX_OPERATING_HOUR;
             $openingSec = strtotime('1970-01-01 ' . $pitchOpening);
@@ -710,7 +841,7 @@ class PitchController extends Controller
                 }
 
                 $quantity = (int)$quantityInput;
-                $occurrenceCount = $bookingMode === 'monthly' ? count($occurrenceDates) : 1;
+                $occurrenceCount = $isMonthly ? count($occurrenceDates) : 1;
                 if ($quantity * $occurrenceCount > (int)$availableServices[$serviceId]['stock']) {
                     $errors['services'] = 'Dịch vụ "' . $availableServices[$serviceId]['name']
                         . '" không đủ số lượng cho ' . $occurrenceCount . ' buổi.';
@@ -733,21 +864,48 @@ class PitchController extends Controller
         }
 
         $hours = Booking::calcHoursDiff($startTime, $endTime);
+        $occurrenceRanges = [];
+        if ($isMonthly) {
+            foreach ($occurrenceDates as $occurrenceDate) {
+                $weekday = (int)date('N', strtotime($occurrenceDate));
+                $occurrenceRanges[] = $isWeekdayMonthly
+                    ? $weekdayTimeRanges[$weekday]
+                    : ['start' => substr($startTime, 0, 5), 'end' => substr($endTime, 0, 5)];
+            }
+        }
         $serviceTotalPerSession = array_sum(array_map(
             static fn ($item) => $item['quantity'] * $item['unit_price'],
             $serviceItems
         ));
-        $pitchPrice = $this->calculatePitchPeriodPrice(
+        $firstOccurrenceRange = $isMonthly && $occurrenceRanges
+            ? $occurrenceRanges[0]
+            : ['start' => substr($startTime, 0, 5), 'end' => substr($endTime, 0, 5)];
+        $sessionTotal = max(0, round($this->calculatePitchPeriodPrice(
             (int)$pitch['id'],
-            $startTime,
-            $endTime,
+            $firstOccurrenceRange['start'] . ':00',
+            $firstOccurrenceRange['end'] . ':00',
             $bookingDate ?: date('Y-m-d'),
             (float)$pitch['price_per_hour']
-        );
-        $sessionTotal = max(0, round($pitchPrice, 0)) + $serviceTotalPerSession;
+        ), 0)) + $serviceTotalPerSession;
+        $occurrenceTotals = [];
+        if ($isMonthly) {
+            foreach ($occurrenceDates as $index => $occurrenceDate) {
+                $range = $occurrenceRanges[$index];
+                $occurrencePitchPrice = $this->calculatePitchPeriodPrice(
+                    (int)$pitch['id'],
+                    $range['start'] . ':00',
+                    $range['end'] . ':00',
+                    $occurrenceDate,
+                    (float)$pitch['price_per_hour']
+                );
+                $occurrenceTotals[] = max(0, round($occurrencePitchPrice, 0)) + $serviceTotalPerSession;
+            }
+            $total = array_sum($occurrenceTotals);
+        } else {
+            $total = $sessionTotal;
+        }
         $sessionDeposit = max(1, (int)ceil($sessionTotal * 0.30));
-        $total = $bookingMode === 'monthly' ? $sessionTotal * count($occurrenceDates) : $sessionTotal;
-        $deposit = $bookingMode === 'monthly'
+        $deposit = $isMonthly
             ? max(1, (int)ceil($total * 0.30))
             : $sessionDeposit;
         if ($deposit < 5000) {
@@ -759,11 +917,15 @@ class PitchController extends Controller
         if ($detailsToken === null) {
             $data['total_price'] = $total;
             $data['deposit'] = $deposit;
-            $data['booking_count'] = $bookingMode === 'monthly' ? count($occurrenceDates) : 1;
-            $data['booking_start_date'] = $bookingMode === 'monthly' ? $bookingStartDate : null;
-            $data['booking_end_date'] = $bookingMode === 'monthly'
-                ? $occurrenceDates[array_key_last($occurrenceDates)]
-                : null;
+            $data['booking_count'] = $isMonthly ? count($occurrenceDates) : 1;
+            $data['booking_start_date'] = $isMonthly ? $bookingStartDate : null;
+            $data['booking_end_date'] = $isMonthly ? $bookingPeriodEndDate : null;
+            $data['booking_weekdays'] = $isWeekdayMonthly ? $data['booking_weekdays'] : [];
+            $data['booking_weekday_labels'] = array_map(
+                static fn ($weekday) => self::WEEKDAY_LABELS[(int)$weekday],
+                $selectedWeekdays
+            );
+            $data['booking_weekday_time_labels'] = $weekdayTimeLabels;
             foreach ($_SESSION['booking_details_checkouts'] ?? [] as $existingToken => $existingCheckout) {
                 if (!is_array($existingCheckout)
                     || (int)($existingCheckout['created_at'] ?? 0) < time() - self::CHECKOUT_TTL_SECONDS) {
@@ -782,11 +944,11 @@ class PitchController extends Controller
                 'pitch' => $pitch,
                 'bookingMode' => $bookingMode,
                 'bookingDate' => $bookingDate,
-                'bookingStartDate' => $bookingMode === 'monthly' ? $bookingStartDate : null,
-                'bookingEndDate' => $bookingMode === 'monthly'
-                    ? $occurrenceDates[array_key_last($occurrenceDates)]
-                    : null,
-                'bookingCount' => $bookingMode === 'monthly' ? count($occurrenceDates) : 1,
+                'bookingStartDate' => $isMonthly ? $bookingStartDate : null,
+                'bookingEndDate' => $isMonthly ? $bookingPeriodEndDate : null,
+                'bookingCount' => $isMonthly ? count($occurrenceDates) : 1,
+                'bookingWeekdayLabels' => $data['booking_weekday_labels'],
+                'bookingWeekdayTimeLabels' => $weekdayTimeLabels,
                 'courtNumber' => $courtNumber,
                 'startTime' => substr($startTime, 0, 5),
                 'endTime' => substr($endTime, 0, 5),
@@ -806,14 +968,16 @@ class PitchController extends Controller
             isset($data['customer_email']) ? trim((string)$data['customer_email']) : null
         );
 
-        if ($bookingMode === 'monthly') {
+        if ($isMonthly) {
             $occurrences = [];
             $depositPerOccurrence = intdiv($deposit, count($occurrenceDates));
             $remainingDeposit = $deposit % count($occurrenceDates);
             foreach ($occurrenceDates as $index => $date) {
                 $occurrences[] = [
                     'booking_date' => $date,
-                    'total_price' => $sessionTotal,
+                    'start_time' => $occurrenceRanges[$index]['start'] . ':00',
+                    'end_time' => $occurrenceRanges[$index]['end'] . ':00',
+                    'total_price' => $occurrenceTotals[$index],
                     'deposit' => $depositPerOccurrence + ($index < $remainingDeposit ? 1 : 0),
                 ];
             }
@@ -822,6 +986,8 @@ class PitchController extends Controller
                 'pitch_id' => (int)$pitch['id'],
                 'court_number' => $courtNumber,
                 'booking_month' => $bookingStartDate,
+                'recurrence_type' => $isWeekdayMonthly ? 'weekdays' : 'daily_30',
+                'recurrence_weekdays' => $isWeekdayMonthly ? implode(',', $selectedWeekdays) : null,
                 'start_time' => $startTime,
                 'end_time' => $endTime,
                 'total_price' => $total,
@@ -858,7 +1024,7 @@ class PitchController extends Controller
             return;
         }
 
-        $bookingId = $bookingMode === 'monthly'
+        $bookingId = $isMonthly
             ? (int)$result['first_booking_id']
             : (int)$result['id'];
         foreach ($_SESSION['booking_payment_checkouts'] ?? [] as $existingToken => $existingCheckout) {
@@ -871,20 +1037,24 @@ class PitchController extends Controller
         $_SESSION['booking_payment_checkouts'][$checkoutToken] = [
             'user_id' => (int)$currentUser['id'],
             'booking_id' => $bookingId,
-            'series_id' => $bookingMode === 'monthly' ? (int)$result['series_id'] : null,
-            'booking_ids' => $bookingMode === 'monthly'
+            'series_id' => $isMonthly ? (int)$result['series_id'] : null,
+            'booking_ids' => $isMonthly
                 ? array_map('intval', $result['booking_ids'])
                 : [$bookingId],
             'pitch_id' => (int)$pitch['id'],
             'court_number' => $courtNumber,
             'booking_date' => $bookingDate,
-            'booking_month' => $bookingMode === 'monthly' ? $bookingStartDate : null,
-            'booking_end_date' => $bookingMode === 'monthly'
-                ? $occurrenceDates[array_key_last($occurrenceDates)]
-                : null,
+            'booking_month' => $isMonthly ? $bookingStartDate : null,
+            'booking_end_date' => $isMonthly ? $bookingPeriodEndDate : null,
+            'recurrence_type' => $isWeekdayMonthly ? 'weekdays' : 'daily_30',
+            'booking_weekday_labels' => array_map(
+                static fn ($weekday) => self::WEEKDAY_LABELS[(int)$weekday],
+                $selectedWeekdays
+            ),
+            'booking_weekday_time_labels' => $weekdayTimeLabels,
             'start_time' => substr($startTime, 0, 5),
             'end_time' => substr($endTime, 0, 5),
-            'booking_count' => $bookingMode === 'monthly' ? count($occurrenceDates) : 1,
+            'booking_count' => $isMonthly ? count($occurrenceDates) : 1,
             'total_price' => $total,
             'deposit' => $deposit,
             'created_at' => time(),
@@ -921,7 +1091,7 @@ class PitchController extends Controller
             return;
         }
 
-        $date = $data['booking_mode'] === 'monthly'
+        $date = in_array($data['booking_mode'], ['monthly', 'monthly_weekdays'], true)
             ? $data['booking_start_date']
             : $data['booking_date'];
         return view('bookings.details', [
@@ -933,6 +1103,8 @@ class PitchController extends Controller
             'bookingStartDate' => $data['booking_start_date'] ?? null,
             'bookingEndDate' => $data['booking_end_date'] ?? null,
             'bookingCount' => (int)($data['booking_count'] ?? 1),
+            'bookingWeekdayLabels' => $data['booking_weekday_labels'] ?? [],
+            'bookingWeekdayTimeLabels' => $data['booking_weekday_time_labels'] ?? [],
             'courtNumber' => (int)$data['court_number'],
             'startTime' => $data['start_time'],
             'endTime' => $data['end_time'],
@@ -1645,12 +1817,20 @@ class PitchController extends Controller
         $seriesRange = $series
             ? $this->booking->getSeriesDateRange((int)$series['id'])
             : null;
+        $seriesWeekdayLabels = $series
+            ? Booking::formatWeekdayList($series['recurrence_weekdays'] ?? null)
+            : [];
+        $seriesSummary = $series
+            ? $this->booking->getSeriesSummary([(int)$series['id']])[(int)$series['id']] ?? null
+            : null;
 
         return view('bookings.success', [
             'booking' => $booking,
             'bookingServices' => $this->bookingService->allByBooking((int)$booking['id']),
             'series' => $series,
             'seriesRange' => $seriesRange,
+            'seriesWeekdayLabels' => $seriesWeekdayLabels,
+            'seriesWeekdayTimeSlots' => $seriesSummary['weekday_time_slots'] ?? [],
             'success' => $success,
             'error'   => $error,
         ]);

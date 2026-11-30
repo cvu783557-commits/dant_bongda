@@ -84,14 +84,26 @@
                         <div class="col-7">
                             <?php echo formatDate($seriesRange['start_date'] ?? $series['booking_month']); ?>
                             → <?php echo formatDate($seriesRange['end_date'] ?? $series['booking_month']); ?>
-                            (<?php echo (int)($seriesRange['total'] ?? 30); ?> ngày)
+                            (<?php echo (int)($seriesRange['total'] ?? 30); ?>
+                            <?php echo ($series['recurrence_type'] ?? 'daily_30') === 'weekdays' ? 'buổi' : 'ngày'; ?>)
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-5 text-muted">Lịch đặt:</div>
                         <div class="col-7">
-                            Mỗi ngày trong 30 ngày · khung giờ
-                            <?php echo substr($series['start_time'], 0, 5); ?> - <?php echo substr($series['end_time'], 0, 5); ?>
+                            <?php if (($series['recurrence_type'] ?? 'daily_30') === 'weekdays'): ?>
+                                Lặp vào <?php echo e(implode(', ', $seriesWeekdayLabels)); ?> ·
+                                <?php echo (int)($seriesRange['total'] ?? 0); ?> buổi
+                            <?php else: ?>
+                                Mỗi ngày trong 30 ngày · khung giờ
+                            <?php endif; ?>
+                            <?php if (($series['recurrence_type'] ?? 'daily_30') === 'weekdays'): ?>
+                                <?php foreach ($seriesWeekdayTimeSlots as $timeLabel): ?>
+                                    <div><?php echo e($timeLabel); ?></div>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <?php echo substr($series['start_time'], 0, 5); ?> - <?php echo substr($series['end_time'], 0, 5); ?>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <?php else: ?>

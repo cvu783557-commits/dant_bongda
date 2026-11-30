@@ -102,6 +102,8 @@ CREATE TABLE IF NOT EXISTS booking_series (
     pitch_id       INT NOT NULL,
     court_number   INT UNSIGNED NOT NULL DEFAULT 1,
     booking_month  DATE NOT NULL,
+    recurrence_type ENUM('daily_30','weekdays') NOT NULL DEFAULT 'daily_30',
+    recurrence_weekdays VARCHAR(20) NULL,
     start_time     TIME NOT NULL,
     end_time       TIME NOT NULL,
     total_price    DECIMAL(12,0) NOT NULL DEFAULT 0,

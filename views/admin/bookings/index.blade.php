@@ -184,8 +184,14 @@ $reset_url = route('admin/bookings');
                                 <?php if ($isSeries): ?>
                                     <div>
                                         <span class="badge bg-primary" title="Gói đặt cố định theo tháng">
-                                            📅 <?php echo (int)($b['series_count'] ?? 0); ?> ngày
+                                            📅 <?php echo (int)($b['series_count'] ?? 0); ?>
+                                            <?php echo ($b['recurrence_type'] ?? 'daily_30') === 'weekdays' ? 'buổi' : 'ngày'; ?>
                                         </span>
+                                        <?php if (($b['recurrence_type'] ?? '') === 'weekdays'): ?>
+                                            <small class="d-block text-muted">
+                                                <?php echo e(implode(', ', \App\Models\Booking::formatWeekdayList($b['recurrence_weekdays'] ?? null))); ?>
+                                            </small>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
                             </td>
@@ -209,9 +215,15 @@ $reset_url = route('admin/bookings');
                                 <?php endif; ?>
                             </td>
                             <td class="text-nowrap fw-semibold">
-                                <?php echo formatTime($b['start_time']).' → '.formatTime($b['end_time']); ?>
-                                <?php if ($isSeries): ?>
-                                    <div class="text-muted" style="font-size:.75rem">mỗi ngày</div>
+                                <?php if ($isSeries && ($b['recurrence_type'] ?? '') === 'weekdays'): ?>
+                                    <?php foreach ($b['weekday_time_slots'] ?? [] as $timeLabel): ?>
+                                        <div><?php echo e($timeLabel); ?></div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <?php echo formatTime($b['start_time']).' → '.formatTime($b['end_time']); ?>
+                                    <?php if ($isSeries): ?>
+                                        <div class="text-muted" style="font-size:.75rem">mỗi ngày</div>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end text-nowrap fw-semibold booking-money"><?php echo formatMoney($b['total_price']); ?></td>
