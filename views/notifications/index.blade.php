@@ -69,5 +69,6 @@
         </div>
     <?php endif; ?>
 </main>
+<script src="<?php echo route('site-sync'); ?>" defer></script>
 </body>
 </html>

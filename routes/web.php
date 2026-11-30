@@ -9,6 +9,7 @@ use App\Controllers\Admin\PitchController as AdminPitchController;
 use App\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Controllers\Admin\UserController as AdminUserController;
 use App\Controllers\Admin\PolicyController as AdminPolicyController;
+use App\Models\SiteRevision;
 use Bramus\Router\Router;
 
 $router = new Router();
@@ -21,6 +22,26 @@ $router->get('/site-logo', static function () {
 	header('Content-Type: image/png');
 	header('Cache-Control: no-cache, no-store, must-revalidate');
 	readfile(__DIR__ . '/../assets/site-logo.png');
+});
+$router->get('/site-sync', static function () {
+	header('Content-Type: application/javascript; charset=utf-8');
+	header('Cache-Control: no-cache, no-store, must-revalidate');
+	readfile(__DIR__ . '/../assets/site-sync.js');
+});
+$router->get('/site-revision', static function () {
+	header('Content-Type: application/json; charset=utf-8');
+	header('Cache-Control: no-cache, no-store, must-revalidate');
+	if (session_status() === PHP_SESSION_ACTIVE) {
+		session_write_close();
+	}
+
+	try {
+		echo json_encode(['revision' => (new SiteRevision())->current()], JSON_THROW_ON_ERROR);
+	} catch (\Throwable $e) {
+		error_log('Không thể đọc phiên bản đồng bộ trang: ' . $e->getMessage());
+		http_response_code(500);
+		echo json_encode(['error' => 'Không thể kiểm tra cập nhật lúc này.']);
+	}
 });
 
 // ====================== FRONTEND ======================
