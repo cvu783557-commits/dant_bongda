@@ -21,6 +21,8 @@ use Rakit\Validation\Validator;
 class PitchController extends Controller
 {
     private const CHECKOUT_TTL_SECONDS = 300;
+    // Số ngày cố định cho gói "Đặt cố định theo tháng" (đủ 30 ngày liên tiếp kể từ ngày bắt đầu).
+    private const MONTHLY_BOOKING_DAYS = 30;
 
     protected $pitch;
     protected $booking;
@@ -451,7 +453,7 @@ class PitchController extends Controller
             'maxStart'      => date('H:i', strtotime($closingTime . ' -1 minute')),
             'minEnd'        => date('H:i', strtotime($openingTime . ' +1 minute')),
             'maxEnd'        => formatTime($closingTime),
-            'bookingMonth'  => date('Y-m'),
+            'bookingStartDate' => $date >= date('Y-m-d') ? $date : date('Y-m-d'),
             'success'       => $success,
             'error'         => $error,
             'old'           => $_SESSION['old'] ?? [],
@@ -582,7 +584,7 @@ class PitchController extends Controller
             $rules['customer_email'] = 'nullable|email';
         }
         if ($bookingMode === 'monthly') {
-            $rules['booking_month'] = 'required|regex:/^\d{4}-\d{2}$/';
+            $rules['booking_start_date'] = 'required|regex:/^\d{4}-\d{2}-\d{2}$/';
         } else {
             $rules['booking_date'] = 'required|date';
         }
@@ -604,32 +606,25 @@ class PitchController extends Controller
         if (strlen($endTime)   === 5) $endTime   .= ':00';
 
         $occurrenceDates = [];
-        $bookingMonth = '';
+        $bookingStartDate = '';
 
         if (empty($errors) && $bookingMode === 'monthly') {
-            $bookingMonth = $data['booking_month'] ?? '';
-            [$year, $month] = array_map('intval', explode('-', $bookingMonth));
-            if ($year < 1 || !checkdate($month, 1, $year)) {
-                $errors['booking_month'] = 'Tháng đặt sân không hợp lệ';
-            } elseif ($bookingMonth < date('Y-m')) {
-                $errors['booking_month'] = 'Tháng đặt sân không được trong quá khứ';
+            $bookingStartDate = $data['booking_start_date'] ?? '';
+            $startDateObj = \DateTime::createFromFormat('!Y-m-d', $bookingStartDate);
+            $startDateValid = $startDateObj && $startDateObj->format('Y-m-d') === $bookingStartDate;
+            if (!$startDateValid) {
+                $errors['booking_start_date'] = 'Ngày bắt đầu không hợp lệ';
+            } elseif ($bookingStartDate < date('Y-m-d')) {
+                $errors['booking_start_date'] = 'Ngày bắt đầu không được trong quá khứ';
+            } elseif ($bookingStartDate === date('Y-m-d')
+                && strtotime($bookingStartDate . ' ' . $startTime) < time()) {
+                $errors['booking_start_date'] = 'Giờ bắt đầu hôm nay đã qua, vui lòng chọn ngày bắt đầu từ ngày mai';
             } else {
-                $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
-                for ($day = 1; $day <= $daysInMonth; $day++) {
-                    $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
-                    if ($date < date('Y-m-d')) {
-                        continue;
-                    }
-                    if ($date === date('Y-m-d')
-                        && strtotime($date . ' ' . $startTime) < time()) {
-                        continue;
-                    }
-                    $occurrenceDates[] = $date;
+                // Gói đặt cố định luôn đủ 30 ngày liên tiếp kể từ ngày bắt đầu.
+                for ($i = 0; $i < self::MONTHLY_BOOKING_DAYS; $i++) {
+                    $occurrenceDates[] = date('Y-m-d', strtotime($bookingStartDate . " +{$i} days"));
                 }
-                if (!$occurrenceDates) {
-                    $errors['booking_month'] = 'Tháng đã chọn không còn ngày phù hợp để đặt';
-                }
-                $bookingDate = $occurrenceDates[0] ?? '';
+                $bookingDate = $occurrenceDates[0];
             }
         } elseif (empty($errors) && $bookingDate) {
             $today = date('Y-m-d');
@@ -765,6 +760,10 @@ class PitchController extends Controller
             $data['total_price'] = $total;
             $data['deposit'] = $deposit;
             $data['booking_count'] = $bookingMode === 'monthly' ? count($occurrenceDates) : 1;
+            $data['booking_start_date'] = $bookingMode === 'monthly' ? $bookingStartDate : null;
+            $data['booking_end_date'] = $bookingMode === 'monthly'
+                ? $occurrenceDates[array_key_last($occurrenceDates)]
+                : null;
             foreach ($_SESSION['booking_details_checkouts'] ?? [] as $existingToken => $existingCheckout) {
                 if (!is_array($existingCheckout)
                     || (int)($existingCheckout['created_at'] ?? 0) < time() - self::CHECKOUT_TTL_SECONDS) {
@@ -783,7 +782,10 @@ class PitchController extends Controller
                 'pitch' => $pitch,
                 'bookingMode' => $bookingMode,
                 'bookingDate' => $bookingDate,
-                'bookingMonth' => $bookingMonth,
+                'bookingStartDate' => $bookingMode === 'monthly' ? $bookingStartDate : null,
+                'bookingEndDate' => $bookingMode === 'monthly'
+                    ? $occurrenceDates[array_key_last($occurrenceDates)]
+                    : null,
                 'bookingCount' => $bookingMode === 'monthly' ? count($occurrenceDates) : 1,
                 'courtNumber' => $courtNumber,
                 'startTime' => substr($startTime, 0, 5),
@@ -819,7 +821,7 @@ class PitchController extends Controller
                 'customer_id' => (int)$customer['id'],
                 'pitch_id' => (int)$pitch['id'],
                 'court_number' => $courtNumber,
-                'booking_month' => $bookingMonth . '-01',
+                'booking_month' => $bookingStartDate,
                 'start_time' => $startTime,
                 'end_time' => $endTime,
                 'total_price' => $total,
@@ -876,7 +878,10 @@ class PitchController extends Controller
             'pitch_id' => (int)$pitch['id'],
             'court_number' => $courtNumber,
             'booking_date' => $bookingDate,
-            'booking_month' => $bookingMode === 'monthly' ? $bookingMonth : null,
+            'booking_month' => $bookingMode === 'monthly' ? $bookingStartDate : null,
+            'booking_end_date' => $bookingMode === 'monthly'
+                ? $occurrenceDates[array_key_last($occurrenceDates)]
+                : null,
             'start_time' => substr($startTime, 0, 5),
             'end_time' => substr($endTime, 0, 5),
             'booking_count' => $bookingMode === 'monthly' ? count($occurrenceDates) : 1,
@@ -917,7 +922,7 @@ class PitchController extends Controller
         }
 
         $date = $data['booking_mode'] === 'monthly'
-            ? ($data['booking_month'] . '-01')
+            ? $data['booking_start_date']
             : $data['booking_date'];
         return view('bookings.details', [
             'token' => (string)$token,
@@ -925,7 +930,8 @@ class PitchController extends Controller
             'pitch' => $pitch,
             'bookingMode' => $data['booking_mode'],
             'bookingDate' => $date,
-            'bookingMonth' => $data['booking_month'] ?? null,
+            'bookingStartDate' => $data['booking_start_date'] ?? null,
+            'bookingEndDate' => $data['booking_end_date'] ?? null,
             'bookingCount' => (int)($data['booking_count'] ?? 1),
             'courtNumber' => (int)$data['court_number'],
             'startTime' => $data['start_time'],
@@ -1636,11 +1642,15 @@ class PitchController extends Controller
         $series = !empty($booking['series_id'])
             ? $this->booking->findSeries((int)$booking['series_id'])
             : null;
+        $seriesRange = $series
+            ? $this->booking->getSeriesDateRange((int)$series['id'])
+            : null;
 
         return view('bookings.success', [
             'booking' => $booking,
             'bookingServices' => $this->bookingService->allByBooking((int)$booking['id']),
             'series' => $series,
+            'seriesRange' => $seriesRange,
             'success' => $success,
             'error'   => $error,
         ]);

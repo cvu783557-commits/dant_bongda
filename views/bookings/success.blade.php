@@ -80,13 +80,17 @@
                     </div>
                     <?php if ($series): ?>
                     <div class="row mb-2">
-                        <div class="col-5 text-muted">Tháng đặt:</div>
-                        <div class="col-7"><?php echo date('m/Y', strtotime($series['booking_month'])); ?></div>
+                        <div class="col-5 text-muted">Gói đặt cố định:</div>
+                        <div class="col-7">
+                            <?php echo formatDate($seriesRange['start_date'] ?? $series['booking_month']); ?>
+                            → <?php echo formatDate($seriesRange['end_date'] ?? $series['booking_month']); ?>
+                            (<?php echo (int)($seriesRange['total'] ?? 30); ?> ngày)
+                        </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-5 text-muted">Lịch đặt:</div>
                         <div class="col-7">
-                            Mỗi ngày từ <?php echo formatDate($booking['booking_date']); ?> đến hết tháng —
+                            Mỗi ngày trong 30 ngày · khung giờ
                             <?php echo substr($series['start_time'], 0, 5); ?> - <?php echo substr($series['end_time'], 0, 5); ?>
                         </div>
                     </div>

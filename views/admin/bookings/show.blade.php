@@ -40,7 +40,7 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
 <?php if ($error): ?><div class="alert alert-danger" role="alert"><?php echo $error; ?></div><?php endif; ?>
 <?php if (!empty($booking['series_id'])): ?>
     <div class="alert alert-info" role="alert">
-        Lịch đặt theo tháng #<?php echo (int)$booking['series_id']; ?> — khung giờ này được giữ mỗi ngày trong tháng.
+        Lịch đặt theo tháng #<?php echo (int)$booking['series_id']; ?> — khung giờ này được giữ liên tục 30 ngày.
     </div>
 <?php endif; ?>
 
@@ -245,9 +245,19 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
 
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-transparent">
-                <h5 class="fw-bold mb-0">💰 Thanh toán</h5>
+                <h5 class="fw-bold mb-0">💰 Thanh toán
+                    <?php if (!empty($seriesSummary)): ?>
+                    <span class="badge bg-primary ms-1">Gói <?php echo (int)$seriesSummary['count']; ?> ngày</span>
+                    <?php endif; ?>
+                </h5>
             </div>
             <div class="card-body">
+                <?php
+                $displayTotal = $seriesSummary ? $seriesSummary['total_price'] : (float)$booking['total_price'];
+                $displayDeposit = $seriesSummary ? $seriesSummary['deposit'] : (float)$booking['deposit'];
+                $displayPaid = $seriesSummary ? $seriesSummary['paid_amount'] : (float)$booking['paid_amount'];
+                $displayRemaining = $seriesSummary ? max(0, $displayTotal - $displayPaid) : $remaining;
+                ?>
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="text-muted">Giá sân (<?php echo $hours; ?> giờ × <?php echo formatMoney($booking['price_per_hour'] ?? 0); ?>/giờ)</span>
                     <span class="fw-semibold"><?php echo formatMoney($pitchTotal); ?></span>
@@ -259,21 +269,21 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
                     </div>
                 <?php endif; ?>
                 <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span class="fw-semibold">Tổng tiền</span>
-                    <span class="fw-bold text-success"><?php echo formatMoney($booking['total_price']); ?></span>
+                    <span class="fw-semibold">Tổng tiền<?php echo $seriesSummary ? ' (cả gói)' : ''; ?></span>
+                    <span class="fw-bold text-success"><?php echo formatMoney($displayTotal); ?></span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span class="text-muted">Tiền đặt cọc</span>
-                    <span class="fw-semibold"><?php echo formatMoney($booking['deposit']); ?></span>
+                    <span class="text-muted">Tiền đặt cọc (30%)</span>
+                    <span class="fw-semibold"><?php echo formatMoney($displayDeposit); ?></span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="text-muted">Đã thanh toán</span>
-                    <span class="fw-semibold text-success"><?php echo formatMoney($booking['paid_amount']); ?></span>
+                    <span class="fw-semibold text-success"><?php echo formatMoney($displayPaid); ?></span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="text-muted">Còn lại</span>
-                    <span class="fw-bold fs-5 <?php echo $remaining > 0 ? 'text-danger' : 'text-success'; ?>">
-                        <?php echo formatMoney($remaining); ?>
+                    <span class="fw-bold fs-5 <?php echo $displayRemaining > 0 ? 'text-danger' : 'text-success'; ?>">
+                        <?php echo formatMoney($displayRemaining); ?>
                     </span>
                 </div>
                 <div class="d-flex justify-content-between py-2 border-bottom">
@@ -287,39 +297,70 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
             </div>
         </div>
 
-        <?php if (!empty($canPay) && $stt !== 'cancelled' && $remaining > 0.001): ?>
+        <?php if (!empty($canPay) && $stt !== 'cancelled' && $displayRemaining > 0.001): ?>
         <div class="card border-0 shadow-sm mb-4 border-success border-opacity-25">
             <div class="card-header bg-success bg-opacity-10 border-bottom border-success border-opacity-25">
-                <h5 class="fw-bold mb-0">💳 Nhập thêm thanh toán</h5>
+                <h5 class="fw-bold mb-0">
+                    💳 Thanh toán nốt tại sân
+                    <?php if (!empty($seriesSummary)): ?>
+                    <span class="badge bg-primary ms-1">Toàn gói</span>
+                    <?php endif; ?>
+                </h5>
             </div>
             <div class="card-body">
+                <?php
+                $remainingInt = (int)ceil($displayRemaining);
+                $depositStatus = \App\Models\Booking::PAY_DEPOSIT;
+                $isDepositOnly = ($seriesSummary
+                        ? $seriesSummary['paid_amount'] + 0.001 >= $seriesSummary['deposit']
+                          && $seriesSummary['paid_amount'] - 0.001 <= $seriesSummary['deposit']
+                          && $booking['payment_status'] === $depositStatus
+                        : $booking['payment_status'] === $depositStatus
+                          && (float)$booking['paid_amount'] + 0.001 >= (float)$booking['deposit']
+                          && (float)$booking['paid_amount'] - 0.001 <= (float)$booking['deposit']);
+                $isSeries = !empty($seriesSummary);
+                ?>
+                <?php if ($isDepositOnly): ?>
+                    <div class="alert alert-info py-2 small mb-3">
+                        Khách đã đặt cọc <?php echo formatMoney($displayDeposit); ?> (<?php echo e($payMethods[$booking['payment_method']] ?? $booking['payment_method']); ?>).
+                        Khách đến sân thanh toán nốt <strong><?php echo formatMoney($displayRemaining); ?></strong>
+                        <?php echo $isSeries ? ' cho toàn bộ gói ' . (int)$seriesSummary['count'] . ' ngày.' : '.'; ?>
+                    </div>
+                <?php endif; ?>
                 <form id="bookingPaymentForm" method="post" action="<?php echo route('admin/bookings/' . $id . '/payment'); ?>" novalidate>
                     <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                    <?php if ($isSeries): ?>
+                        <input type="hidden" name="pay_for_series" value="1">
+                    <?php endif; ?>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Số tiền (VNĐ)</label>
                         <div class="input-group">
                             <input type="text" name="payment_amount" id="payment_amount" required
                                    inputmode="numeric" pattern="[0-9]+"
                                    class="form-control"
-                                   data-remaining="<?php echo (int)ceil($remaining); ?>"
-                                   value="<?php echo (int)$remaining; ?>"
+                                   data-remaining="<?php echo $remainingInt; ?>"
+                                   value="<?php echo $remainingInt; ?>"
                                    placeholder="Số tiền khách trả thêm">
                             <span class="input-group-text">VNĐ</span>
                         </div>
-                        <div class="form-text">Số tiền tối đa có thể nhập: <strong class="text-danger"><?php echo formatMoney($remaining); ?></strong></div>
+                        <div class="form-text">Số tiền tối đa có thể nhập: <strong class="text-danger"><?php echo formatMoney($displayRemaining); ?></strong></div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Phương thức</label>
-                        <select name="payment_method" class="form-select">
+                        <select name="payment_method" id="payment_method" class="form-select">
                             <?php foreach ($payMethods as $k => $v): ?>
-                                <option value="<?php echo $k; ?>" <?php echo $booking['payment_method'] === $k ? 'selected' : ''; ?>>
+                                <option value="<?php echo $k; ?>" <?php echo $k === 'cash' ? 'selected' : ''; ?>>
                                     <?php echo e($v); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-success w-100">💾 Ghi nhận thanh toán</button>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" id="payRemainingAtVenueBtn" class="btn btn-success w-100"
+                                data-amount="<?php echo $remainingInt; ?>">
+                            💰 Thanh toán nốt <?php echo formatMoney($displayRemaining); ?> (Tiền mặt)
+                        </button>
+                        <button type="submit" class="btn btn-outline-success w-100">💾 Ghi nhận thanh toán</button>
                     </div>
                 </form>
             </div>
@@ -407,29 +448,49 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
 (function () {
     var form = document.getElementById('bookingPaymentForm');
     var amountInput = document.getElementById('payment_amount');
+    var methodSelect = document.getElementById('payment_method');
+    var quickBtn = document.getElementById('payRemainingAtVenueBtn');
     if (!form || !amountInput) return;
-    form.addEventListener('submit', function (event) {
+
+    function validateAmount() {
         var raw = amountInput.value.replace(/[^\d]/g, '');
         var amount = parseInt(raw || '0', 10);
         var remaining = parseInt(amountInput.getAttribute('data-remaining') || '0', 10);
         if (!amount || amount < 1) {
-            event.preventDefault();
             amountInput.setCustomValidity('Vui lòng nhập số tiền hợp lệ');
             amountInput.reportValidity();
-            return;
+            return false;
         }
         if (amount > remaining) {
-            event.preventDefault();
             amountInput.setCustomValidity('Số tiền không được vượt quá số còn phải trả');
             amountInput.reportValidity();
-            return;
+            return false;
         }
         amountInput.setCustomValidity('');
         amountInput.value = String(amount);
+        return true;
+    }
+
+    form.addEventListener('submit', function (event) {
+        if (!validateAmount()) {
+            event.preventDefault();
+        }
     });
     amountInput.addEventListener('input', function () {
         amountInput.setCustomValidity('');
     });
+
+    // Nút nhanh: thanh toán nốt toàn bộ số còn lại bằng tiền mặt tại sân.
+    if (quickBtn && methodSelect) {
+        quickBtn.addEventListener('click', function () {
+            var remaining = parseInt(amountInput.getAttribute('data-remaining') || '0', 10);
+            amountInput.value = String(remaining);
+            methodSelect.value = 'cash';
+            if (validateAmount()) {
+                form.submit();
+            }
+        });
+    }
 })();
 </script>
 

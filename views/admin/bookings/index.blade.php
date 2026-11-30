@@ -175,10 +175,20 @@ $reset_url = route('admin/bookings');
                     $stt = 0;
                     foreach ($bookings as $b): $stt++;
                         $r = $remain($b['total_price'], $b['paid_amount']);
+                        $isSeries = !empty($b['is_series']) && !empty($b['series_id']);
                     ?>
                         <tr>
                             <td><?php echo $stt; ?></td>
-                            <td class="fw-semibold text-nowrap"><?php echo bookingCode($b['id']); ?></td>
+                            <td class="fw-semibold text-nowrap">
+                                <?php echo bookingCode($b['id']); ?>
+                                <?php if ($isSeries): ?>
+                                    <div>
+                                        <span class="badge bg-primary" title="Gói đặt cố định theo tháng">
+                                            📅 <?php echo (int)($b['series_count'] ?? 0); ?> ngày
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
                             <td class="booking-customer">
                                 <div class="fw-semibold booking-customer-name" title="<?php echo e($b['customer_name']); ?>"><?php echo e($b['customer_name']); ?></div>
                                 <small class="text-muted">📞 <?php echo e($b['customer_phone']); ?></small>
@@ -190,9 +200,19 @@ $reset_url = route('admin/bookings');
                                 <div class="fw-semibold booking-pitch-name" title="<?php echo e($b['pitch_name']); ?>"><?php echo e($b['pitch_name']); ?></div>
                                 <small class="text-muted">Sân con <?php echo (int)($b['court_number'] ?? 1); ?> · <?php echo (int)$b['pitch_type']; ?> người</small>
                             </td>
-                            <td class="text-nowrap"><?php echo formatDate($b['booking_date']); ?></td>
+                            <td class="text-nowrap">
+                                <?php if ($isSeries && !empty($b['series_min_date'])): ?>
+                                    <?php echo formatDate($b['series_min_date']); ?>
+                                    <div class="text-muted" style="font-size:.75rem">→ <?php echo formatDate($b['series_max_date']); ?></div>
+                                <?php else: ?>
+                                    <?php echo formatDate($b['booking_date']); ?>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-nowrap fw-semibold">
                                 <?php echo formatTime($b['start_time']).' → '.formatTime($b['end_time']); ?>
+                                <?php if ($isSeries): ?>
+                                    <div class="text-muted" style="font-size:.75rem">mỗi ngày</div>
+                                <?php endif; ?>
                             </td>
                             <td class="text-end text-nowrap fw-semibold booking-money"><?php echo formatMoney($b['total_price']); ?></td>
                             <td class="text-end text-nowrap text-success booking-money"><?php echo formatMoney($b['paid_amount']); ?></td>
