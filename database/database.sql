@@ -379,6 +379,14 @@ CREATE TABLE IF NOT EXISTS site_policies (
 INSERT IGNORE INTO site_policies (id, title, content)
 VALUES (1, 'Chính sách đặt sân', 'Nội dung chính sách sẽ được cập nhật. Vui lòng liên hệ với chúng tôi nếu cần hỗ trợ.');
 
+CREATE TABLE IF NOT EXISTS site_sync_state (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO site_sync_state (id, revision) VALUES (1, 1);
+
 -- Add sample services only when a service with the same name is absent.
 INSERT INTO services (name, category, price, unit, stock, description, status)
 SELECT samples.name, samples.category, samples.price, samples.unit, samples.stock, samples.description, 'active'
