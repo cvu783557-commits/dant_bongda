@@ -59,15 +59,20 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
                 </a>
             <?php endif; ?>
             <?php if (!empty($canConfirm) && $stt === 'in_progress'): ?>
-                <form method="post" action="<?php echo route('admin/bookings/' . $id . '/complete'); ?>" class="d-inline">
-                    <button class="btn btn-success" type="submit">🏁 Hoàn thành</button>
-                </form>
-            <?php endif; ?>
-            <?php if (!empty($canCancel) && $stt !== 'cancelled'): ?>
-                <a href="<?php echo route('admin/bookings/' . $id . '/cancel'); ?>" class="btn btn-outline-danger">❌ Hủy lịch</a>
-            <?php endif; ?>
-            <?php if (!empty($canDelete)): ?>
-                <a href="<?php echo route('admin/bookings/' . $id . '/delete'); ?>" class="btn btn-outline-dark">🗑 Xóa</a>
+                <?php if ($remaining <= 0.001): ?>
+                    <form method="post" action="<?php echo route('admin/bookings/' . $id . '/complete'); ?>" class="d-inline"
+                          onsubmit="return confirm('Xác nhận đơn đã thanh toán đầy đủ và hoàn thành?');">
+                        <button class="btn btn-success" type="submit">🏁 Hoàn thành</button>
+                    </form>
+                <?php else: ?>
+                    <button class="btn btn-success" type="button" disabled
+                            title="Cần ghi nhận thanh toán đủ số tiền">
+                        🏁 Hoàn thành
+                    </button>
+                    <small class="text-danger align-self-center">
+                        Cần ghi nhận thanh toán đủ <?php echo formatMoney($remaining); ?> trước khi hoàn thành.
+                    </small>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>

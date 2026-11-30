@@ -223,17 +223,16 @@ $reset_url = route('admin/bookings');
                                        class="btn btn-sm btn-info text-white">Check-in</a>
                                 <?php endif; ?>
                                 <?php if (!empty($canConfirm) && $b['status'] === 'in_progress'): ?>
+                                    <?php
+                                        $canComplete = (float)$b['paid_amount'] + 0.001 >= (float)$b['total_price']
+                                            && $b['payment_status'] === 'paid';
+                                    ?>
                                     <form method="post" action="<?php echo route('admin/bookings/' . $b['id'] . '/complete'); ?>" class="d-inline">
-                                        <button type="submit" class="btn btn-sm btn-success">Hoàn thành</button>
+                                        <button type="submit" class="btn btn-sm btn-success"
+                                                <?php echo $canComplete ? '' : 'disabled title="Cần thanh toán đủ trước khi hoàn thành"'; ?>>
+                                            Hoàn thành
+                                        </button>
                                     </form>
-                                <?php endif; ?>
-
-                                <?php if (!empty($canCancel) && $b['status'] !== 'cancelled'): ?>
-                                    <a href="<?php echo route('admin/bookings/' . $b['id'] . '/cancel'); ?>" class="btn btn-sm btn-outline-danger">Hủy</a>
-                                <?php endif; ?>
-
-                                <?php if (!empty($canDelete)): ?>
-                                    <a href="<?php echo route('admin/bookings/' . $b['id'] . '/delete'); ?>" class="btn btn-sm btn-outline-dark">Xóa</a>
                                 <?php endif; ?>
                                 </div>
                             </td>

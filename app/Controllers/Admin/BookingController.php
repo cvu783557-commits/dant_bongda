@@ -449,6 +449,48 @@ class BookingController extends Controller
         $countFreeNow   = $this->booking->countPitchesCurrentlyFree($today, $timeNow, $this->pitch);
 
         $revenueToday   = $this->booking->todayRevenue();
+        $totalRevenue   = $this->booking->revenue();
+        $period = $_GET['period'] ?? 'day';
+        if (!in_array($period, ['day', 'week', 'month'], true)) {
+            $period = 'day';
+        }
+
+        if ($period === 'week') {
+            $anchorDate = !empty($_GET['date']) && strtotime($_GET['date']) !== false
+                ? date('Y-m-d', strtotime($_GET['date']))
+                : $today;
+            $periodFrom = date('Y-m-d', strtotime('monday this week', strtotime($anchorDate)));
+            $periodTo = date('Y-m-d', strtotime('sunday this week', strtotime($anchorDate)));
+            $periodLabel = 'Tuần này';
+        } elseif ($period === 'month') {
+            $monthValue = preg_match('/^\d{4}-\d{2}$/', (string)($_GET['month'] ?? ''))
+                ? $_GET['month']
+                : date('Y-m');
+            $periodFrom = $monthValue . '-01';
+            $periodTo = date('Y-m-t', strtotime($periodFrom));
+            $periodLabel = 'Tháng này';
+        } else {
+            $periodFrom = !empty($_GET['date']) && strtotime($_GET['date']) !== false
+                ? date('Y-m-d', strtotime($_GET['date']))
+                : $today;
+            $periodTo = $periodFrom;
+            $periodLabel = 'Hôm nay';
+        }
+
+        $periodRevenue = $this->booking->revenue($periodFrom, $periodTo);
+        $revenueSeriesRows = $this->booking->revenueSeries($periodFrom, $periodTo);
+        $revenueChartLabels = [];
+        $revenueChartValues = [];
+        $cursor = strtotime($periodFrom);
+        $endCursor = strtotime($periodTo);
+        while ($cursor <= $endCursor) {
+            $dateKey = date('Y-m-d', $cursor);
+            $revenueChartLabels[] = date('d/m', $cursor);
+            $revenueChartValues[] = $revenueSeriesRows[$dateKey]['total_revenue'] ?? 0;
+            $cursor = strtotime('+1 day', $cursor);
+        }
+        $mostBookedPitches = $this->booking->mostBookedPitches(10, $periodFrom, $periodTo);
+        $mostBookedHours  = $this->booking->mostBookedHours(24, $periodFrom, $periodTo);
         $totalActive    = $this->pitch->count();
 
         $recentBookings = $this->booking->all(['booking_date' => $today]);
@@ -472,6 +514,16 @@ class BookingController extends Controller
             'revenueToday'    => $revenueToday,
             'totalRevenue'    => $revenueToday['total_revenue'],
             'totalBooked'     => $revenueToday['total_booked'],
+            'allTimeRevenue'  => $totalRevenue,
+            'period'          => $period,
+            'periodLabel'     => $periodLabel,
+            'periodFrom'      => $periodFrom,
+            'periodTo'        => $periodTo,
+            'periodRevenue'   => $periodRevenue,
+            'revenueChartLabels' => $revenueChartLabels,
+            'revenueChartValues' => $revenueChartValues,
+            'mostBookedPitches' => $mostBookedPitches,
+            'mostBookedHours'  => $mostBookedHours,
             'totalActive'     => $totalActive,
             'recentBookings'  => $recentBookings,
             'pitches'         => $pitches,
