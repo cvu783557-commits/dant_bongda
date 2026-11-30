@@ -114,6 +114,8 @@ $checkInStatus = match ($booking['status']) {
             <div class="alert alert-success mb-0">Đơn này đã được check-in.</div>
         <?php elseif ($booking['booking_date'] !== date('Y-m-d')): ?>
             <div class="alert alert-warning mb-0">Chỉ check-in được đơn đặt sân trong ngày hôm nay.</div>
+        <?php elseif (!empty($checkInWindowMessage) && $checkInWindowMessage !== 'Đang trong thời gian cho phép check-in.'): ?>
+            <div class="alert alert-warning mb-0"><?php echo e($checkInWindowMessage); ?></div>
         <?php else: ?>
             <div class="alert alert-secondary mb-0">Đơn cần được xác nhận trước khi check-in.</div>
         <?php endif; ?>

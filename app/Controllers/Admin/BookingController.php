@@ -735,14 +735,55 @@ class BookingController extends Controller
     private function renderCheckInDetails(array $booking)
     {
         $canCheckIn = $booking['booking_date'] === date('Y-m-d')
-            && $booking['status'] === Booking::STATUS_CONFIRMED;
+            && $booking['status'] === Booking::STATUS_CONFIRMED
+            && $this->isWithinCheckInWindow($booking);
         return view('admin.bookings.checkin_details', [
             'booking' => $booking,
             'canCheckIn' => $canCheckIn,
+            'checkInWindowMessage' => $this->getCheckInWindowMessage($booking),
             'success' => getFlash('success'),
             'error' => getFlash('error'),
             'currentUser' => $this->currentUser(),
         ]);
+    }
+
+    private function isWithinCheckInWindow(array $booking): bool
+    {
+        if ($booking['booking_date'] !== date('Y-m-d')) {
+            return false;
+        }
+
+        $now = strtotime(date('Y-m-d H:i:s'));
+        $start = strtotime($booking['booking_date'] . ' ' . $booking['start_time']);
+        $end = strtotime($booking['booking_date'] . ' ' . $booking['end_time']);
+        if ($end <= $start) {
+            $end = strtotime('+1 day', $end);
+        }
+
+        return $now >= ($start - 20 * 60) && $now <= $end;
+    }
+
+    private function getCheckInWindowMessage(array $booking): string
+    {
+        if ($booking['booking_date'] !== date('Y-m-d')) {
+            return 'Chỉ check-in được đơn đặt sân trong ngày hôm nay.';
+        }
+
+        $now = time();
+        $start = strtotime($booking['booking_date'] . ' ' . $booking['start_time']);
+        $end = strtotime($booking['booking_date'] . ' ' . $booking['end_time']);
+        if ($end <= $start) {
+            $end = strtotime('+1 day', $end);
+        }
+
+        if ($now < ($start - 20 * 60)) {
+            $openAt = date('H:i', $start - 20 * 60);
+            return 'Chưa đến thời gian check-in. Chỉ được check-in từ ' . $openAt . ' (20 phút trước giờ bắt đầu).';
+        }
+        if ($now > $end) {
+            return 'Đã quá thời gian check-in của khung giờ này.';
+        }
+        return 'Đang trong thời gian cho phép check-in.';
     }
 
     private function processCheckIn(array $booking, int $staffId, string $note = ''): void
@@ -759,6 +800,10 @@ class BookingController extends Controller
                     ? 'Đơn này đã được check-in trước đó.'
                     : 'Chỉ đơn đã xác nhận mới được check-in.'
             );
+            return;
+        }
+        if (!$this->isWithinCheckInWindow($booking)) {
+            setFlash('error', $this->getCheckInWindowMessage($booking));
             return;
         }
 
