@@ -95,8 +95,8 @@
                 <dt class="col-sm-5">Ngày / tháng</dt>
                 <dd class="col-sm-7">
                     <?php if ($bookingMode === 'monthly'): ?>
-                        Mỗi ngày trong tháng <?php echo e(date('m/Y', strtotime($bookingMonth . '-01'))); ?>
-                        (<?php echo (int)$bookingCount; ?> buổi)
+                        Từ <?php echo e(formatDate($bookingStartDate)); ?> đến <?php echo e(formatDate($bookingEndDate)); ?>
+                        (<?php echo (int)$bookingCount; ?> ngày)
                     <?php else: ?>
                         <?php echo e(formatDate($bookingDate)); ?>
                     <?php endif; ?>

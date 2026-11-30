@@ -866,6 +866,154 @@ class Booking extends Model
         );
     }
 
+    /**
+     * Khoảng ngày thực tế của một gói đặt cố định (dựa trên các booking con).
+     */
+    public function getSeriesDateRange(int $seriesId): array
+    {
+        $row = $this->connection->executeQuery(
+            "SELECT MIN(booking_date) AS start_date, MAX(booking_date) AS end_date, COUNT(*) AS total
+             FROM {$this->table} WHERE series_id = ?",
+            [$seriesId]
+        )->fetchAssociative();
+
+        return [
+            'start_date' => $row['start_date'] ?? null,
+            'end_date'   => $row['end_date'] ?? null,
+            'total'      => (int)($row['total'] ?? 0),
+        ];
+    }
+
+    /**
+     * Thống kê tổng hợp theo các series_id (dùng để gộp gói đặt tháng thành 1 dòng ở admin).
+     * Trả về map: series_id => [count, min_date, max_date, total_price, paid_amount, deposit].
+     */
+    public function getSeriesSummary(array $seriesIds): array
+    {
+        $seriesIds = array_values(array_unique(array_map('intval', $seriesIds)));
+        if (!$seriesIds) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($seriesIds), '?'));
+        $rows = $this->connection->executeQuery(
+            "SELECT series_id,
+                    COUNT(*) AS count,
+                    MIN(booking_date) AS min_date,
+                    MAX(booking_date) AS max_date,
+                    SUM(total_price) AS total_price,
+                    SUM(paid_amount) AS paid_amount,
+                    SUM(deposit) AS deposit
+             FROM {$this->table}
+             WHERE series_id IN ({$placeholders})
+             GROUP BY series_id",
+            $seriesIds
+        )->fetchAllAssociative();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['series_id']] = [
+                'count'       => (int)$row['count'],
+                'min_date'    => $row['min_date'],
+                'max_date'    => $row['max_date'],
+                'total_price' => (float)$row['total_price'],
+                'paid_amount' => (float)$row['paid_amount'],
+                'deposit'     => (float)$row['deposit'],
+            ];
+        }
+        return $map;
+    }
+
+    /**
+     * Ghi nhận thanh toán cho CẢ gói đặt tháng (series).
+     * Phân bổ số tiền vào các booking con theo thứ tự ngày tăng dần.
+     */
+    public function addSeriesPayment(int $seriesId, float $amount, string $method = 'cash', ?int $recordedBy = null): array
+    {
+        if ($amount <= 0) {
+            return ['success' => false, 'error' => 'Số tiền thanh toán phải lớn hơn 0'];
+        }
+        if (!array_key_exists($method, self::getPaymentMethods())) {
+            return ['success' => false, 'error' => 'Phương thức thanh toán không hợp lệ'];
+        }
+
+        $this->connection->beginTransaction();
+        try {
+            $series = $this->connection->executeQuery(
+                'SELECT total_price, deposit, paid_amount, payment_status FROM booking_series WHERE id = ? FOR UPDATE',
+                [$seriesId]
+            )->fetchAssociative();
+            if (!$series) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Gói đặt sân không tồn tại'];
+            }
+
+            $seriesTotal = (float)$series['total_price'];
+            $seriesPaid = (float)$series['paid_amount'];
+            $seriesRemaining = max(0, $seriesTotal - $seriesPaid);
+            if ($amount > $seriesRemaining + 0.0001) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Số tiền vượt quá số còn phải trả của gói'];
+            }
+
+            // Lấy tất cả booking con còn nợ, sắp xếp theo ngày tăng dần.
+            $bookings = $this->connection->executeQuery(
+                "SELECT id, total_price, paid_amount, deposit FROM {$this->table}
+                 WHERE series_id = ? AND status <> ? AND paid_amount < total_price
+                 ORDER BY booking_date ASC, id ASC FOR UPDATE",
+                [$seriesId, self::STATUS_CANCELLED]
+            )->fetchAllAssociative();
+
+            $remainingToAllocate = $amount;
+            $firstBookingId = null;
+            foreach ($bookings as $b) {
+                if ($remainingToAllocate <= 0.0001) break;
+                $bRemaining = max(0, (float)$b['total_price'] - (float)$b['paid_amount']);
+                $allocate = min($bRemaining, $remainingToAllocate);
+                $newPaid = (float)$b['paid_amount'] + $allocate;
+                $newStatus = self::calcPaymentStatus((float)$b['total_price'], (float)$b['deposit'], $newPaid);
+                $this->connection->executeStatement(
+                    "UPDATE {$this->table} SET paid_amount = ?, payment_status = ?, payment_method = ?, updated_at = NOW() WHERE id = ?",
+                    [$newPaid, $newStatus, $method, (int)$b['id']]
+                );
+                if ($firstBookingId === null) $firstBookingId = (int)$b['id'];
+                $remainingToAllocate -= $allocate;
+            }
+
+            // Cập nhật series summary (không đổi payment_method vì enum chỉ cho phép 'vnpay' - là phương thức cọc).
+            $newSeriesPaid = $seriesPaid + $amount;
+            $newSeriesStatus = self::calcPaymentStatus($seriesTotal, (float)$series['deposit'], $newSeriesPaid);
+            $this->connection->executeStatement(
+                "UPDATE booking_series SET paid_amount = ?, payment_status = ?, updated_at = NOW() WHERE id = ?",
+                [$newSeriesPaid, $newSeriesStatus, $seriesId]
+            );
+
+            // Ghi giao dịch (gắn vào booking đầu tiên của series để hiển thị trong lịch sử).
+            $refBookingId = $firstBookingId ?? (int)$this->connection->executeQuery(
+                "SELECT id FROM {$this->table} WHERE series_id = ? ORDER BY booking_date ASC, id ASC LIMIT 1",
+                [$seriesId]
+            )->fetchOne();
+
+            $this->connection->insert('booking_payment_transactions', [
+                'booking_id' => $refBookingId,
+                'amount' => $amount,
+                'payment_method' => $method,
+                'status' => 'success',
+                'note' => 'Thu tiền nốt gói đặt tháng tại sân',
+                'recorded_by' => $recordedBy,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+
+            $this->connection->commit();
+            return ['success' => true, 'payment_status' => $newSeriesStatus, 'series_paid' => $newSeriesPaid];
+        } catch (\Throwable $e) {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            error_log('Series payment failed for series #' . $seriesId . ': ' . $e->getMessage());
+            return ['success' => false, 'error' => 'Không thể ghi nhận thanh toán. Vui lòng thử lại.'];
+        }
+    }
+
     public function recordSeriesVnpayDeposit(int $seriesId, ?string $transactionNo = null): array
     {
         $this->connection->beginTransaction();

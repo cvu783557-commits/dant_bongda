@@ -64,8 +64,8 @@
                 <dt class="col-sm-5">Thời gian</dt>
                 <dd class="col-sm-7">
                     <?php if (!empty($checkout['series_id'])): ?>
-                        Mỗi ngày trong tháng <?php echo e(date('m/Y', strtotime($checkout['booking_month'] . '-01'))); ?>
-                        (<?php echo (int)$checkout['booking_count']; ?> buổi)
+                        Từ <?php echo e(formatDate($checkout['booking_month'])); ?> đến <?php echo e(formatDate($checkout['booking_end_date'] ?? $checkout['booking_month'])); ?>
+                        (<?php echo (int)$checkout['booking_count']; ?> ngày)
                     <?php else: ?>
                         <?php echo e(formatDate($booking['booking_date'])); ?>
                     <?php endif; ?>

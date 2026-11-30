@@ -340,22 +340,24 @@
                             <label class="form-label fw-semibold">Hình thức đặt sân</label>
                             <select name="booking_mode" id="booking_mode" class="form-select">
                                 <option value="single" <?php echo ($old['booking_mode'] ?? 'single') === 'single' ? 'selected' : ''; ?>>Đặt một lần</option>
-                                <option value="monthly" <?php echo ($old['booking_mode'] ?? '') === 'monthly' ? 'selected' : ''; ?>>Đặt cố định theo tháng (mỗi ngày)</option>
+                                <option value="monthly" <?php echo ($old['booking_mode'] ?? '') === 'monthly' ? 'selected' : ''; ?>>Đặt cố định theo tháng (đủ 30 ngày)</option>
                             </select>
                         </div>
 
                         <div id="monthlyFields" class="row g-3 mb-3 d-none">
                             <div class="col-12">
-                                <label class="form-label fw-semibold" for="booking_month">Tháng đặt</label>
-                                <input type="month" id="booking_month" name="booking_month"
+                                <label class="form-label fw-semibold" for="booking_start_date">Ngày bắt đầu</label>
+                                <input type="date" id="booking_start_date" name="booking_start_date"
                                        class="form-control" disabled
-                                       min="<?php echo date('Y-m'); ?>"
-                                       value="<?php echo htmlspecialchars($old['booking_month'] ?? $bookingMonth); ?>">
+                                       min="<?php echo date('Y-m-d'); ?>"
+                                       value="<?php echo htmlspecialchars($old['booking_start_date'] ?? $bookingStartDate); ?>">
                             </div>
                             <div class="col-12 small text-muted">
-                                Khung giờ đã chọn được giữ mỗi ngày từ ngày bắt đầu đến hết tháng. Nếu có ngày bị đặt
-                                hoặc sân bị khóa, yêu cầu sẽ không được tạo để tránh giữ lịch thiếu buổi.
+                                Khung giờ đã chọn được giữ liên tục <strong>30 ngày</strong> kể từ ngày bắt đầu
+                                (tính cả ngày nghỉ). Nếu có ngày bị đặt hoặc sân bị khóa, yêu cầu sẽ không được tạo
+                                để tránh giữ lịch thiếu buổi.
                             </div>
+                            <div class="col-12 small text-success fw-semibold" id="monthlyRangePreview"></div>
                         </div>
 
                         <div class="row g-3 mb-3">
@@ -617,7 +619,8 @@
     const overlapEl = document.getElementById('overlapBox');
     const form      = document.getElementById('bookingForm');
     const modeEl    = document.getElementById('booking_mode');
-    const monthEl   = document.getElementById('booking_month');
+    const startDateEl = document.getElementById('booking_start_date');
+    const monthlyRangeEl = document.getElementById('monthlyRangePreview');
     const monthlyFields = document.getElementById('monthlyFields');
     const quantityLabel = document.getElementById('quantityLabel');
     const quantityEl = document.getElementById('quantityDisplay');
@@ -750,24 +753,45 @@
         checkOverlap();
     }
 
+    const MONTHLY_DAYS = 30;
+    function monthlyDates(){
+        if(!startDateEl.value) return [];
+        const parts = startDateEl.value.split('-').map(Number);
+        if(parts.length !== 3 || parts.some(isNaN)) return [];
+        const dates = [];
+        for(let i = 0; i < MONTHLY_DAYS; i++){
+            dates.push(new Date(parts[0], parts[1] - 1, parts[2] + i));
+        }
+        return dates;
+    }
     function monthlyOccurrenceCount(){
-        if(!monthEl.value) return 0;
-        const [year, month] = monthEl.value.split('-').map(Number);
+        const dates = monthlyDates();
+        if(!dates.length) return 0;
         const today = new Date();
         today.setHours(0, 0, 0, 0);
+        const nowSec = new Date().getHours() * 3600 + new Date().getMinutes() * 60;
         let count = 0;
-        const daysInMonth = new Date(year, month, 0).getDate();
-        for(let day = 1; day <= daysInMonth; day++){
-            const occurrence = new Date(year, month - 1, day);
-            if(occurrence < today) continue;
-            if(occurrence.getTime() === today.getTime()
+        dates.forEach(function(d){
+            if(d < today) return;
+            if(d.getTime() === today.getTime()
                 && timeToSec(startEl.value) !== null
-                && timeToSec(startEl.value) <= (new Date().getHours() * 3600 + new Date().getMinutes() * 60)){
-                continue;
+                && timeToSec(startEl.value) <= nowSec){
+                return;
             }
             count++;
-        }
+        });
         return count;
+    }
+    function fmtDate(d){
+        return String(d.getDate()).padStart(2,'0') + '/'
+            + String(d.getMonth() + 1).padStart(2,'0') + '/' + d.getFullYear();
+    }
+    function updateMonthlyRangePreview(){
+        if(modeEl.value !== 'monthly'){ monthlyRangeEl.textContent = ''; return; }
+        const dates = monthlyDates();
+        if(!dates.length){ monthlyRangeEl.textContent = ''; return; }
+        monthlyRangeEl.textContent = 'Thời gian giữ sân: ' + fmtDate(dates[0]) + ' → '
+            + fmtDate(dates[dates.length - 1]) + ' (' + MONTHLY_DAYS + ' ngày)';
     }
 
     function selectedServicesTotal(){
@@ -864,10 +888,11 @@
     function updateMode(){
         const isMonthly = modeEl.value === 'monthly';
         monthlyFields.classList.toggle('d-none', !isMonthly);
-        monthEl.disabled = !isMonthly;
-        monthEl.required = isMonthly;
+        startDateEl.disabled = !isMonthly;
+        startDateEl.required = isMonthly;
         updateStartMinimum();
-        quantityLabel.textContent = isMonthly ? 'Số ngày đặt trong tháng' : 'Số giờ thuê';
+        quantityLabel.textContent = isMonthly ? 'Số ngày đặt' : 'Số giờ thuê';
+        updateMonthlyRangePreview();
         recalc();
         checkOverlap();
     }
@@ -906,7 +931,7 @@
     endEl.addEventListener('input', function(){ syncSlotButtons(); recalc(); checkOverlap(); });
     slotButtons.forEach(button => button.addEventListener('click', () => selectSlot(button)));
     modeEl.addEventListener('change', updateMode);
-    monthEl.addEventListener('change', recalc);
+    startDateEl.addEventListener('change', function(){ updateMonthlyRangePreview(); recalc(); });
     syncSlotButtons();
     updateMode();
 

@@ -561,6 +561,43 @@ class BookingController extends Controller
         $payStatuses   = Booking::getPaymentStatuses();
         $payMethods    = Booking::getPaymentMethods();
 
+        // Gộp các booking thuộc cùng một gói đặt cố định (series_id) thành 1 dòng đơn.
+        $grouped = [];
+        $seriesIds = [];
+        foreach ($bookings as $b) {
+            $sid = !empty($b['series_id']) ? (int)$b['series_id'] : 0;
+            if ($sid > 0) {
+                $seriesIds[] = $sid;
+                $key = 's_' . $sid;
+            } else {
+                $key = 'b_' . (int)$b['id'];
+            }
+            if (!isset($grouped[$key])) {
+                $b['is_series'] = $sid > 0;
+                $grouped[$key] = $b;
+            } else {
+                // Giữ booking có booking_date nhỏ nhất làm đại diện cho gói.
+                if (strcmp($b['booking_date'], $grouped[$key]['booking_date']) < 0) {
+                    $grouped[$key] = $b;
+                    $grouped[$key]['is_series'] = true;
+                }
+            }
+        }
+        $seriesSummary = $this->booking->getSeriesSummary($seriesIds);
+        foreach ($grouped as $key => $b) {
+            if (!empty($b['series_id']) && isset($seriesSummary[(int)$b['series_id']])) {
+                $sum = $seriesSummary[(int)$b['series_id']];
+                $grouped[$key]['series_count']    = $sum['count'];
+                $grouped[$key]['series_min_date'] = $sum['min_date'];
+                $grouped[$key]['series_max_date'] = $sum['max_date'];
+                $grouped[$key]['total_price']     = $sum['total_price'];
+                $grouped[$key]['paid_amount']     = $sum['paid_amount'];
+            } else {
+                $grouped[$key]['series_count'] = 0;
+            }
+        }
+        $bookings = array_values($grouped);
+
         $success = getFlash('success');
         $error   = getFlash('error');
 
@@ -993,6 +1030,17 @@ class BookingController extends Controller
         $success = getFlash('success');
         $error   = getFlash('error');
 
+        // Nếu booking thuộc gói đặt tháng, lấy tổng hợp cả gói để hiển thị & thanh toán.
+        $seriesSummary = null;
+        if (!empty($booking['series_id'])) {
+            $seriesMap = $this->booking->getSeriesSummary([(int)$booking['series_id']]);
+            $seriesSummary = $seriesMap[(int)$booking['series_id']] ?? null;
+        }
+
+        $remaining = $seriesSummary
+            ? max(0, $seriesSummary['total_price'] - $seriesSummary['paid_amount'])
+            : Booking::calcRemaining($booking['total_price'], $booking['paid_amount']);
+
         return view('admin.bookings.show', [
             'booking'         => $booking,
             'bookingServices' => $this->bookingService->allByBooking((int)$booking['id']),
@@ -1011,8 +1059,9 @@ class BookingController extends Controller
             'canConfirm'      => $this->user->canConfirm(),
             'canPay'          => $this->user->canUpdatePayment(),
             'availableServices' => $this->service->getAvailableForBooking(),
-            'remaining'       => Booking::calcRemaining($booking['total_price'], $booking['paid_amount']),
+            'remaining'       => $remaining,
             'hours'           => Booking::calcHoursDiff($booking['start_time'], $booking['end_time']),
+            'seriesSummary'   => $seriesSummary,
         ]);
     }
 
@@ -1307,6 +1356,7 @@ class BookingController extends Controller
         $rawAmount = preg_replace('/[^\d]/', '', $rawAmount);
         $amount = ctype_digit($rawAmount) ? (float)$rawAmount : false;
         $method = (string)($_POST['payment_method'] ?? 'cash');
+        $payForSeries = !empty($_POST['pay_for_series']);
 
         if ($amount === false || $amount <= 0 || !array_key_exists($method, Booking::getPaymentMethods())) {
             setFlash('error', 'Số tiền hoặc phương thức thanh toán không hợp lệ.');
@@ -1315,22 +1365,35 @@ class BookingController extends Controller
         }
 
         $booking = $this->booking->find((int)$id);
-        $remaining = $booking
-            ? Booking::calcRemaining((float)$booking['total_price'], (float)$booking['paid_amount'])
-            : 0.0;
-        if (!$booking || $amount > $remaining + 0.0001) {
-            setFlash('error', 'Số tiền thanh toán không được vượt quá số còn phải trả.');
+        if (!$booking) {
+            setFlash('error', 'Không tìm thấy lịch đặt sân.');
             redirect('admin/bookings/' . $id);
             return;
         }
 
         $currentUser = $this->currentUser();
-        $res = $this->booking->addPayment(
-            (int)$id,
-            (float)$amount,
-            $method,
-            isset($currentUser['id']) ? (int)$currentUser['id'] : null
-        );
+        $recordedBy = isset($currentUser['id']) ? (int)$currentUser['id'] : null;
+
+        // Nếu là thanh toán cho cả gói đặt tháng.
+        if ($payForSeries && !empty($booking['series_id'])) {
+            $res = $this->booking->addSeriesPayment((int)$booking['series_id'], (float)$amount, $method, $recordedBy);
+            if (!$res['success']) {
+                setFlash('error', $res['error']);
+            } else {
+                setFlash('success', 'Đã ghi nhận thanh toán ' . formatMoney($amount) . ' cho cả gói đặt tháng.');
+            }
+            redirect('admin/bookings/' . $id);
+            return;
+        }
+
+        $remaining = Booking::calcRemaining((float)$booking['total_price'], (float)$booking['paid_amount']);
+        if ($amount > $remaining + 0.0001) {
+            setFlash('error', 'Số tiền thanh toán không được vượt quá số còn phải trả.');
+            redirect('admin/bookings/' . $id);
+            return;
+        }
+
+        $res = $this->booking->addPayment((int)$id, (float)$amount, $method, $recordedBy);
         if (!$res['success']) {
             setFlash('error', $res['error']);
         } else {
