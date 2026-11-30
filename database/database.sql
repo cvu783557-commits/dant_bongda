@@ -369,6 +369,16 @@ CREATE TABLE IF NOT EXISTS service_request_items (
     CONSTRAINT chk_service_request_item_price CHECK (unit_price >= 0 AND subtotal >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS site_policies (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    title VARCHAR(150) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO site_policies (id, title, content)
+VALUES (1, 'Chính sách đặt sân', 'Nội dung chính sách sẽ được cập nhật. Vui lòng liên hệ với chúng tôi nếu cần hỗ trợ.');
+
 -- Add sample services only when a service with the same name is absent.
 INSERT INTO services (name, category, price, unit, stock, description, status)
 SELECT samples.name, samples.category, samples.price, samples.unit, samples.stock, samples.description, 'active'
