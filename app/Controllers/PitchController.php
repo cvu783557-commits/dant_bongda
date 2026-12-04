@@ -348,6 +348,99 @@ class PitchController extends Controller
         ]);
     }
 
+    public function checkOverlap()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+
+        $pitchId = (int)($_GET['pitch_id'] ?? 0);
+        $courtNumber = (int)($_GET['court_number'] ?? 1);
+        $date = trim((string)($_GET['booking_date'] ?? ''));
+        $startTime = trim((string)($_GET['start_time'] ?? ''));
+        $endTime = trim((string)($_GET['end_time'] ?? ''));
+
+        $pitch = $this->pitch->find($pitchId);
+        if (!$pitch || $pitch['status'] !== 'active') {
+            echo json_encode(['ok' => false, 'message' => 'Sân không tồn tại hoặc ngừng hoạt động'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        if ($courtNumber < 1 || $courtNumber > max(1, (int)($pitch['field_count'] ?? 1))) {
+            echo json_encode(['ok' => false, 'message' => 'Sân con không hợp lệ'], JSON_UNESCAPED_UNICODE);
+            return;
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)
+            || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $startTime)
+            || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $endTime)) {
+            $occurrencesJson = trim((string)($_GET['occurrences'] ?? ''));
+            $occurrences = $occurrencesJson !== '' ? json_decode($occurrencesJson, true) : null;
+            if (!is_array($occurrences) || !$occurrences) {
+                echo json_encode(['ok' => false, 'message' => 'Thông tin ngày hoặc giờ không hợp lệ'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+        } else {
+            $occurrences = [[
+                'date' => $date,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+            ]];
+        }
+
+        foreach ($occurrences as $occurrence) {
+            $occurrenceDate = trim((string)($occurrence['date'] ?? ''));
+            $occurrenceStart = trim((string)($occurrence['start_time'] ?? ''));
+            $occurrenceEnd = trim((string)($occurrence['end_time'] ?? ''));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $occurrenceDate)
+                || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $occurrenceStart)
+                || !preg_match('/^\d{2}:\d{2}:\d{2}$/', $occurrenceEnd)) {
+                echo json_encode(['ok' => false, 'message' => 'Thông tin buổi đặt cố định không hợp lệ'], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+
+            $lock = $this->pitchLock->checkOverlap(
+                $pitchId,
+                $occurrenceDate,
+                $occurrenceStart,
+                $occurrenceEnd,
+                null,
+                $courtNumber
+            );
+            if ($lock) {
+                echo json_encode([
+                    'ok' => false,
+                    'locked' => true,
+                    'message' => 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.',
+                    'lock' => $lock,
+                    'conflict_date' => $occurrenceDate,
+                ], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+
+            $overlap = $this->booking->checkOverlap(
+                $pitchId,
+                $occurrenceDate,
+                $occurrenceStart,
+                $occurrenceEnd,
+                null,
+                $courtNumber
+            );
+            if ($overlap) {
+                echo json_encode([
+                    'ok' => false,
+                    'overlap' => true,
+                    'message' => 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.',
+                    'booking' => $overlap,
+                    'conflict_date' => $occurrenceDate,
+                ], JSON_UNESCAPED_UNICODE);
+                return;
+            }
+        }
+
+        echo json_encode([
+            'ok' => true,
+            'overlap' => false,
+            'message' => 'Khung giờ này trống',
+        ], JSON_UNESCAPED_UNICODE);
+    }
+
     public function show($id)
     {
         $pitch = $this->pitch->find($id);
@@ -801,6 +894,48 @@ class PitchController extends Controller
                 } else {
                     $startTime = date('H:i:s', $earliestStartTimestamp);
                     $data['start_time'] = date('H:i', $earliestStartTimestamp);
+                }
+            }
+        }
+
+        if (empty($errors) && $isMonthly) {
+            foreach ($occurrenceDates as $occurrenceDate) {
+                $weekday = (int)date('N', strtotime($occurrenceDate));
+                $occurrenceStart = $isWeekdayMonthly
+                    ? ($weekdayTimeRanges[$weekday]['start'] ?? '') . ':00'
+                    : $startTime;
+                $occurrenceEnd = $isWeekdayMonthly
+                    ? ($weekdayTimeRanges[$weekday]['end'] ?? '') . ':00'
+                    : $endTime;
+
+                $overlap = $this->booking->checkOverlap(
+                    (int)$pitch['id'],
+                    $occurrenceDate,
+                    $occurrenceStart,
+                    $occurrenceEnd,
+                    null,
+                    $courtNumber
+                );
+                if ($overlap) {
+                    $errors['_fixed_overlap'] = 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày. '
+                        . 'Ngày trùng: ' . date('d/m/Y', strtotime($occurrenceDate))
+                        . ' (' . substr($occurrenceStart, 0, 5) . '-' . substr($occurrenceEnd, 0, 5) . ').';
+                    break;
+                }
+
+                $lockOverlap = $this->pitchLock->checkOverlap(
+                    (int)$pitch['id'],
+                    $occurrenceDate,
+                    $occurrenceStart,
+                    $occurrenceEnd,
+                    null,
+                    $courtNumber
+                );
+                if ($lockOverlap) {
+                    $errors['_fixed_overlap'] = 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày. '
+                        . 'Ngày bị khóa: ' . date('d/m/Y', strtotime($occurrenceDate))
+                        . ' (' . substr($occurrenceStart, 0, 5) . '-' . substr($occurrenceEnd, 0, 5) . ').';
+                    break;
                 }
             }
         }

@@ -791,10 +791,11 @@ class Booking extends Model
                     $this->connection->rollBack();
                     return [
                         'success' => false,
-                        'error' => 'Khung giờ ' . substr($occurrenceStart, 0, 5) . '-'
-                            . substr($occurrenceEnd, 0, 5) . ' ngày '
+                        'error' => 'Lịch cố định bị trùng ngày '
                             . date('d/m/Y', strtotime($occurrence['booking_date']))
-                            . ' đã được đặt.',
+                            . ' ở khung giờ ' . substr($occurrenceStart, 0, 5) . '-'
+                            . substr($occurrenceEnd, 0, 5) . '. Bạn có thể chọn khung giờ khác '
+                            . 'hoặc chuyển sang đặt một lần theo ngày.',
                     ];
                 }
 
@@ -809,9 +810,10 @@ class Booking extends Model
                     $this->connection->rollBack();
                     return [
                         'success' => false,
-                        'error' => 'Sân bị khóa ngày '
+                        'error' => 'Lịch cố định trùng khung giờ bị khóa ngày '
                             . date('d/m/Y', strtotime($occurrence['booking_date']))
-                            . ' trong khung giờ đã chọn.',
+                            . '. Bạn có thể chọn khung giờ khác '
+                            . 'hoặc chuyển sang đặt một lần theo ngày.',
                     ];
                 }
             }
