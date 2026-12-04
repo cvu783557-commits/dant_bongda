@@ -57,6 +57,7 @@ $router->post('/notifications/(\d+)/read', PitchController::class . '@markNotifi
 $router->post('/notifications/read-all', PitchController::class . '@markAllNotificationsRead');
 
 $router->get('/pitches/(\d+)',  PitchController::class . '@show');
+$router->get('/pitches/check-overlap', PitchController::class . '@checkOverlap');
 
 // Trang xem dịch vụ dành cho người dùng (đồng bộ với Quản lý dịch vụ bên admin)
 $router->get('/services',  PitchController::class . '@services');
