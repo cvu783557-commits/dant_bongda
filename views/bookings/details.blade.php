@@ -41,22 +41,7 @@
     </style>
 </head>
 <body class="bg-light">
-<nav class="navbar navbar-expand-lg navbar-dark bg-success">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="<?php echo route('/'); ?>">
-            <img class="site-brand-logo" src="<?php echo route('site-logo'); ?>" alt="Ball247">
-        </a>
-        <div class="navbar-nav flex-row gap-3">
-            <a class="nav-link" href="<?php echo route('/'); ?>">Trang chủ</a>
-            <a class="nav-link" href="<?php echo route('schedule'); ?>">Lịch sân</a>
-            <a class="nav-link" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a>
-            <a class="nav-link" href="<?php echo route('notifications'); ?>">
-                Thông báo<?php if (!empty($notificationCount)): ?> <span class="badge rounded-pill bg-danger"><?php echo (int)$notificationCount; ?></span><?php endif; ?>
-            </a>
-            <span class="nav-link"><?php echo e($currentUser['full_name']); ?></span>
-        </div>
-    </div>
-</nav>
+@include('partials.public-nav', ['activeNav' => ''])
 
 <main class="container py-4 py-md-5" style="max-width: 760px;">
     <div class="card border-0 shadow-sm mb-4">

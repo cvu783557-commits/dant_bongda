@@ -12,23 +12,7 @@
     <link href="<?php echo route('site-theme'); ?>" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark bg-success">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="<?php echo route('/'); ?>">
-            <img class="site-brand-logo" src="<?php echo route('site-logo'); ?>" alt="Ball247">
-        </a>
-        <div class="navbar-nav flex-row gap-3">
-            <a class="nav-link" href="<?php echo route('/'); ?>">Danh sách sân</a>
-            <a class="nav-link active" href="<?php echo route('schedule'); ?>">Lịch sân</a>
-            <a class="nav-link" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a>
-            <?php if (($currentUser['role'] ?? '') === 'USER'): ?>
-                <a class="nav-link" href="<?php echo route('notifications'); ?>">
-                    Thông báo<?php if (!empty($notificationCount)): ?> <span class="badge rounded-pill bg-danger"><?php echo (int)$notificationCount; ?></span><?php endif; ?>
-                </a>
-            <?php endif; ?>
-        </div>
-    </div>
-</nav>
+@include('partials.public-nav', ['activeNav' => 'schedule'])
 
 <main class="container py-4 py-md-5">
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
@@ -120,6 +104,7 @@
         </div>
     <?php endif; ?>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?php echo route('site-sync'); ?>" defer></script>
 </body>
 </html>

@@ -44,45 +44,7 @@
 </head>
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-success">
- <div class="container">
- <a class="navbar-brand fw-bold" href="<?php echo route('/'); ?>">
- <img class="site-brand-logo" src="<?php echo route('site-logo'); ?>" alt="Ball247">
- </a>
- <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNav">
- <span class="navbar-toggler-icon"></span>
- </button>
- <div class="collapse navbar-collapse justify-content-end" id="topNav">
- <ul class="navbar-nav">
- <li class="nav-item"><a class="nav-link" href="<?php echo route('/'); ?>">Trang chủ</a></li>
- <li class="nav-item"><a class="nav-link" href="<?php echo route('schedule'); ?>">Xem lịch sân</a></li>
- <li class="nav-item"><a class="nav-link" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a></li>
- <li class="nav-item"><a class="nav-link" href="<?php echo route('services'); ?>">Dịch vụ</a></li>
- <?php if (!empty($currentUser)): ?>
- <?php if (($currentUser['role'] ?? '') === 'USER'): ?>
- <li class="nav-item">
- <a class="nav-link" href="<?php echo route('notifications'); ?>">
- Thông báo<?php if (!empty($notificationCount)): ?> <span class="badge rounded-pill bg-danger"><?php echo (int)$notificationCount; ?></span><?php endif; ?>
- </a>
- </li>
- <?php endif; ?>
- <li class="nav-item"><span class="nav-link"><?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span></li>
- <?php if (($currentUser['role'] ?? '') === 'ADMIN'): ?>
- <li class="nav-item"><a class="nav-link" href="<?php echo route('admin/bookings'); ?>">Quản trị</a></li>
- <?php endif; ?>
- <li class="nav-item">
- <form method="post" action="<?php echo route('logout'); ?>">
- <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
- <button class="nav-link border-0 bg-transparent" type="submit">Đăng xuất</button>
- </form>
- </li>
- <?php else: ?>
- <li class="nav-item"><a class="nav-link" href="<?php echo route('login'); ?>">Đăng nhập</a></li>
- <?php endif; ?>
- </ul>
- </div>
- </div>
-</nav>
+<?php echo $this->runChild('partials.public-nav', ['activeNav' => 'pitches']); ?>
 
 <div class="container py-5">
 
@@ -428,6 +390,10 @@
  <td>
  <div class="d-flex flex-wrap gap-2">
  <?php foreach ($hourSlots as $slotIndex => $slot): ?>
+ <?php
+ $weekdayUnavailable = (int)date('N', strtotime($date)) === (int)$weekday
+ && (isset($takenSlots[$slotIndex]) || isset($lockedSlots[$slotIndex]) || isset($pastSlots[$slotIndex]));
+ ?>
  <label class="weekday-slot-option">
  <input class="form-check-input booking-weekday-slot me-1"
  type="checkbox"
@@ -438,9 +404,13 @@
  data-end="<?php echo e($slot['end']); ?>"
  data-start-sec="<?php echo (int)$slot['start_sec']; ?>"
  data-end-sec="<?php echo (int)$slot['end_sec']; ?>"
+ data-unavailable="<?php echo $weekdayUnavailable ? '1' : '0'; ?>"
  <?php echo in_array((string)$slotIndex, array_map('strval', is_array($oldWeekdaySlots[$weekday] ?? null) ? $oldWeekdaySlots[$weekday] : []), true) ? 'checked' : ''; ?>
  disabled>
  <?php echo e($slot['label']); ?>
+ <?php if ($weekdayUnavailable): ?>
+ <small class="text-danger ms-1">(Đã đặt / khóa / đã qua)</small>
+ <?php endif; ?>
  </label>
  <?php endforeach; ?>
  </div>
@@ -705,7 +675,7 @@
  const PITCH_ID       = <?php echo (int)$pitch['id']; ?>;
  const BOOKING_DATE   = "<?php echo htmlspecialchars($date); ?>";
  const OPENING_TIME   = "<?php echo htmlspecialchars($openingTime); ?>";
- const CHECK_URL      = "<?php echo route('admin/bookings/check-overlap'); ?>";
+ const CHECK_URL      = "<?php echo route('pitches/check-overlap'); ?>";
 
  const startEl   = document.getElementById('start_time');
  const endEl     = document.getElementById('end_time');
@@ -713,6 +683,7 @@
  const serviceTotalEl = document.getElementById('serviceTotalDisplay');
  const overlapEl = document.getElementById('overlapBox');
  const form      = document.getElementById('bookingForm');
+ let fixedOverlapValid = true;
  const modeEl    = document.getElementById('booking_mode');
  const startDateEl = document.getElementById('booking_start_date');
  const monthlyRangeEl = document.getElementById('monthlyRangePreview');
@@ -897,7 +868,10 @@
  row.classList.toggle('d-none', !enabled);
  weekdaySlotInputs
  .filter(input => Number(input.dataset.weekday) === weekday)
- .forEach(input => { input.disabled = !enabled; });
+ .forEach(input => {
+ input.disabled = !enabled || input.dataset.unavailable === '1';
+ if (input.disabled) input.checked = false;
+ });
  });
  const selection = selectedWeekdayRanges();
  weekdaySlotError.textContent = selection.error;
@@ -1039,8 +1013,81 @@
 
  async function checkOverlap(){
  if(modeEl.value !== 'single'){
- overlapEl.classList.add('d-none');
+ const occurrences = [];
+ const dates = validMonthlyDates();
+ if(modeEl.value === 'monthly_weekdays'){
+ const selection = selectedWeekdayRanges();
+ if(selection.error || !dates.length){
+ fixedOverlapValid = false;
+ overlapEl.className = 'alert alert-danger mb-3';
+ overlapEl.textContent = 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.';
+ overlapEl.classList.remove('d-none');
+ return false;
+ }
+ dates.forEach(function(date){
+ const weekday = date.getDay() || 7;
+ const range = selection.ranges[weekday];
+ if(range){
+ const dateText = date.getFullYear() + '-'
+ + String(date.getMonth() + 1).padStart(2, '0') + '-'
+ + String(date.getDate()).padStart(2, '0');
+ occurrences.push({
+ date: dateText,
+ start_time: range.start + ':00',
+ end_time: range.end + ':00',
+ });
+ }
+ });
+ }else{
+ if(!startEl.value || !endEl.value || !dates.length){
+ fixedOverlapValid = false;
+ overlapEl.className = 'alert alert-danger mb-3';
+ overlapEl.textContent = 'Vui lòng chọn ngày bắt đầu và khung giờ trước khi đặt lịch cố định.';
+ overlapEl.classList.remove('d-none');
+ return false;
+ }
+ dates.forEach(function(date){
+ const dateText = date.getFullYear() + '-'
+ + String(date.getMonth() + 1).padStart(2, '0') + '-'
+ + String(date.getDate()).padStart(2, '0');
+ occurrences.push({
+ date: dateText,
+ start_time: startEl.value + ':00',
+ end_time: endEl.value + ':00',
+ });
+ });
+ }
+
+ const params = new URLSearchParams({
+ pitch_id: PITCH_ID,
+ court_number: <?php echo (int)$courtNumber; ?>,
+ occurrences: JSON.stringify(occurrences),
+ });
+ try{
+ const r = await fetch(CHECK_URL + '?' + params.toString());
+ const j = await r.json();
+ if(j.ok){
+ fixedOverlapValid = true;
+ overlapEl.className = 'alert alert-success mb-3';
+ overlapEl.textContent = '✓ Tất cả buổi trong lịch cố định đều trống';
+ overlapEl.classList.remove('d-none');
  return true;
+ }
+ fixedOverlapValid = false;
+ overlapEl.className = 'alert alert-danger mb-3';
+ overlapEl.textContent = '✗ ' + (j.message || 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.');
+ if(j.conflict_date){
+ overlapEl.textContent += ' Ngày trùng: ' + j.conflict_date.split('-').reverse().join('/');
+ }
+ overlapEl.classList.remove('d-none');
+ return false;
+ }catch(err){
+ fixedOverlapValid = false;
+ overlapEl.className = 'alert alert-danger mb-3';
+ overlapEl.textContent = 'Không thể kiểm tra lịch cố định. Vui lòng thử lại.';
+ overlapEl.classList.remove('d-none');
+ return false;
+ }
  }
  if(isToday && startEl.value && endEl.value){
  const selectedStart = timeToSec(startEl.value);
@@ -1156,17 +1203,31 @@
  endEl.addEventListener('input', function(){ syncSlotButtons(); recalc(); checkOverlap(); });
  slotButtons.forEach(button => button.addEventListener('click', () => selectSlot(button)));
  modeEl.addEventListener('change', updateMode);
- startDateEl.addEventListener('change', function(){ updateMonthlyRangePreview(); recalc(); });
+ startDateEl.addEventListener('change', function(){ updateMonthlyRangePreview(); recalc(); checkOverlap(); });
  weekdayInputs.forEach(input => input.addEventListener('change', function(){
  syncWeekdaySlotRows();
  updateMonthlyRangePreview();
  recalc();
+ checkOverlap();
  }));
  weekdaySlotInputs.forEach(input => input.addEventListener('change', function(){
  syncWeekdaySlotRows();
  updateMonthlyRangePreview();
  recalc();
+ checkOverlap();
  }));
+ form.addEventListener('submit', async function(event){
+ if(modeEl.value !== 'single'){
+ event.preventDefault();
+ const valid = await checkOverlap();
+ if(valid){
+ fixedOverlapValid = true;
+ form.submit();
+ return;
+ }
+ overlapEl.scrollIntoView({behavior: 'smooth', block: 'center'});
+ }
+ });
  syncSlotButtons();
  updateMode();
 
@@ -1225,24 +1286,6 @@
  });
  }
 
- form.addEventListener('submit', async function(e){
- if(modeEl.value === 'monthly_weekdays'){
- const selection = selectedWeekdayRanges();
- if(!selectedWeekdays().length || selection.error){
- e.preventDefault();
- weekdaySlotError.textContent = selection.error || 'Chọn ít nhất một ngày trong tuần.';
- weekdaySlotError.classList.remove('d-none');
- weekdaySlotError.scrollIntoView({behavior: 'smooth', block: 'center'});
- return;
- }
- }
- const valid = await checkOverlap();
- if(!valid){
- e.preventDefault();
- alert('Khung giờ bạn chọn đã bị trùng, vui lòng chọn khung giờ khác.');
- return;
- }
- });
 })();
 </script>
 <script src="<?php echo route('site-sync'); ?>" defer></script>
