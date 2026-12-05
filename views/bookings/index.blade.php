@@ -8,25 +8,7 @@
     <link href="<?php echo route('site-theme'); ?>" rel="stylesheet">
 </head>
 <body class="bg-light">
-<nav class="navbar navbar-expand-lg navbar-dark bg-success">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="<?php echo route('/'); ?>">
-            <img class="site-brand-logo" src="<?php echo route('site-logo'); ?>" alt="Ball247">
-        </a>
-        <div class="navbar-nav flex-row gap-3">
-            <a class="nav-link" href="<?php echo route('/'); ?>">Trang chủ</a>
-            <a class="nav-link" href="<?php echo route('schedule'); ?>">Lịch sân</a>
-            <a class="nav-link active" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a>
-            <a class="nav-link" href="<?php echo route('notifications'); ?>">
-                Thông báo<?php if (!empty($notificationCount)): ?> <span class="badge rounded-pill bg-danger"><?php echo (int)$notificationCount; ?></span><?php endif; ?>
-            </a>
-            <form method="post" action="<?php echo route('logout'); ?>">
-                <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
-                <button type="submit" class="nav-link border-0 bg-transparent">Đăng xuất</button>
-            </form>
-        </div>
-    </div>
-</nav>
+@include('partials.public-nav', ['activeNav' => 'my-bookings'])
 <main class="container py-4 py-md-5">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
@@ -303,6 +285,7 @@ document.querySelectorAll('.booking-checkin-qr').forEach(function (element) {
     });
 });
 </script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?php echo route('site-sync'); ?>" defer></script>
 </body>
 </html>

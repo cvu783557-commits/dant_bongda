@@ -595,12 +595,17 @@ class PitchController extends Controller
         // Chỉ giữ lại những danh mục thực sự có dịch vụ
         $grouped = array_filter($grouped, static fn ($group) => !empty($group['services']));
 
+        $currentUser = $this->user->getActiveUser();
+
         return view('services.index', [
             'groupedServices' => $grouped,
             'totalServices'   => count($activeServices),
             'success'         => getFlash('success'),
             'error'           => getFlash('error'),
-            'currentUser'     => $this->user->getActiveUser(),
+            'currentUser'     => $currentUser,
+            'notificationCount' => ($currentUser['role'] ?? '') === 'USER'
+                ? $this->notification->unreadCount((int)$currentUser['id'])
+                : 0,
         ]);
     }
 
@@ -1958,6 +1963,7 @@ class PitchController extends Controller
         $seriesSummary = $series
             ? $this->booking->getSeriesSummary([(int)$series['id']])[(int)$series['id']] ?? null
             : null;
+        $currentUser = $this->user->getActiveUser();
 
         return view('bookings.success', [
             'booking' => $booking,
@@ -1968,6 +1974,10 @@ class PitchController extends Controller
             'seriesWeekdayTimeSlots' => $seriesSummary['weekday_time_slots'] ?? [],
             'success' => $success,
             'error'   => $error,
+            'currentUser' => $currentUser,
+            'notificationCount' => ($currentUser['role'] ?? '') === 'USER'
+                ? $this->notification->unreadCount((int)$currentUser['id'])
+                : 0,
         ]);
     }
 }
