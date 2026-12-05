@@ -13,13 +13,29 @@
         <a class="navbar-brand fw-bold" href="<?php echo route('/'); ?>">
             <img class="site-brand-logo" src="<?php echo route('site-logo'); ?>" alt="Ball247">
         </a>
-        <div class="navbar-nav flex-row gap-3">
-            <a class="nav-link" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a>
-            <a class="nav-link active" href="<?php echo route('notifications'); ?>">Thông báo</a>
-            <form method="post" action="<?php echo route('logout'); ?>">
-                <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
-                <button type="submit" class="nav-link border-0 bg-transparent">Đăng xuất</button>
-            </form>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNav" aria-controls="topNav" aria-expanded="false" aria-label="Mở thanh điều hướng">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse justify-content-end" id="topNav">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="<?php echo route('/'); ?>#pitches">Danh sách sân</a></li>
+                <li class="nav-item"><a class="nav-link" href="<?php echo route('schedule'); ?>">Xem lịch sân</a></li>
+                <li class="nav-item"><a class="nav-link" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a></li>
+                <li class="nav-item"><a class="nav-link" href="<?php echo route('services'); ?>">Dịch vụ</a></li>
+                <li class="nav-item"><a class="nav-link" href="<?php echo route('policies'); ?>">Chính sách</a></li>
+                <li class="nav-item">
+                    <a class="nav-link active" href="<?php echo route('notifications'); ?>" aria-current="page">
+                        Thông báo<?php if (!empty($notificationCount)): ?> <span class="badge rounded-pill bg-danger"><?php echo (int)$notificationCount; ?></span><?php endif; ?>
+                    </a>
+                </li>
+                <li class="nav-item"><span class="nav-link">Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span></li>
+                <li class="nav-item">
+                    <form method="post" action="<?php echo route('logout'); ?>">
+                        <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                        <button class="nav-link border-0 bg-transparent" type="submit">Đăng xuất</button>
+                    </form>
+                </li>
+            </ul>
         </div>
     </div>
 </nav>
@@ -69,6 +85,7 @@
         </div>
     <?php endif; ?>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <script src="<?php echo route('site-sync'); ?>" defer></script>
 </body>
 </html>
