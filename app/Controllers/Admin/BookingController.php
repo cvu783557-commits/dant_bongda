@@ -12,6 +12,7 @@ use App\Models\Customer;
 use App\Models\CancellationRequest;
 use App\Models\Notification;
 use App\Models\Pitch;
+use App\Models\PitchMerge;
 use App\Models\PitchLock;
 use App\Models\TimeSlot;
 use App\Models\User;
@@ -877,7 +878,19 @@ class BookingController extends Controller
         $today     = date('Y-m-d');
         if ($date < $today && empty($_GET['date'])) $date = $today;
 
-        $pitches   = $this->pitch->all('active');
+        $pitches = [];
+        $pitchMerge = new PitchMerge();
+        foreach ($this->pitch->all('active') as $pitch) {
+            if (!empty($pitch['is_merged'])) {
+                $merge = $pitchMerge->findActiveByPitchAndDate((int)$pitch['id'], $date);
+                if (!$merge) {
+                    continue;
+                }
+                $pitch['opening_time'] = $merge['start_time'];
+                $pitch['closing_time'] = $merge['end_time'];
+            }
+            $pitches[] = $pitch;
+        }
         $slots     = $this->timeSlot->all();
 
         $pitchMap  = [];
@@ -1462,7 +1475,9 @@ class BookingController extends Controller
             echo json_encode([
                 'ok' => false,
                 'overlap' => true,
-                'message' => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                'message' => !empty($overlap['merge_unavailable'])
+                    ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                    : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                 'booking' => $overlap,
             ], JSON_UNESCAPED_UNICODE);
         } else {
@@ -1690,6 +1705,11 @@ class BookingController extends Controller
 
         $lock = $this->pitchLock->find((int)$id);
         if (!$lock) { redirect404(); return; }
+        if (!empty($lock['pitch_merge_id'])) {
+            setFlash('error', 'Khung giờ này thuộc lịch ghép sân. Hãy hủy lịch trong mục Quản lý ghép sân.');
+            redirect('admin/pitch-merges');
+            return;
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->pitchLock->delete((int)$id);
