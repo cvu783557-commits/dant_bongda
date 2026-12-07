@@ -28,32 +28,75 @@ class Pitch extends Model
         return $this->all('active');
     }
 
-    public function getPublicListings($date, $startTime, $endTime, $type = null, $availableOnly = false, $district = '')
+    public function getPublicListings(
+        $date,
+        $startTime,
+        $endTime,
+        $type = null,
+        $availableOnly = false,
+        $district = '',
+        int $userId = 0
+    )
     {
-        $sql = "SELECT p.*,
-                    CASE
-                        WHEN ? < p.opening_time OR ? > p.closing_time THEN 'outside_hours'
-                        ELSE 'available'
-                    END AS availability_status
-                FROM {$this->table} p
-                WHERE p.status = 'active'";
-        $params = [$startTime, $endTime];
+        $pitches = [];
+        if ($type !== 'merged') {
+            $sql = "SELECT p.*,
+                        CASE
+                            WHEN ? < p.opening_time OR ? > p.closing_time THEN 'outside_hours'
+                            ELSE 'available'
+                        END AS availability_status
+                    FROM {$this->table} p
+                    WHERE p.status = 'active' AND p.is_merged = 0";
+            $params = [$startTime, $endTime];
 
-        if (in_array((int)$type, [5, 7, 11], true)) {
-            $sql .= " AND p.type = ?";
-            $params[] = (int)$type;
+            if (in_array((int)$type, [5, 7, 11], true)) {
+                $sql .= " AND p.type = ?";
+                $params[] = (int)$type;
+            }
+
+            if ($district === '__unassigned') {
+                $sql .= " AND (p.address IS NULL OR TRIM(p.address) = '')";
+            } elseif ($district !== '') {
+                $sql .= " AND p.address LIKE ?";
+                $params[] = '%' . $district . '%';
+            }
+
+            $pitches = $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
         }
 
-        if ($district === '__unassigned') {
-            $sql .= " AND (p.address IS NULL OR TRIM(p.address) = '')";
-        } elseif ($district !== '') {
-            $sql .= " AND p.address LIKE ?";
-            $params[] = '%' . $district . '%';
+        if ($type === null || $type === '' || $type === 'merged' || (string)$type === '11') {
+            $sql = "SELECT p.*, 'available' AS availability_status,
+                           pm.merge_date, pm.start_time AS merge_start_time,
+                           pm.end_time AS merge_end_time
+                    FROM {$this->table} p
+                    JOIN pitch_merges pm ON pm.merged_pitch_id = p.id
+                    WHERE p.status = 'active' AND p.is_merged = 1
+                      AND pm.status = 'active' AND pm.merge_date = ?
+                      AND pm.start_time <= ? AND pm.end_time >= ?
+                      AND (pm.reserved_for_user_id IS NULL OR pm.reserved_for_user_id = ?)";
+            $params = [$date, $startTime, $endTime, $userId];
+            if ((string)$type === '11') {
+                $sql .= ' AND p.type = ?';
+                $params[] = 11;
+            }
+
+            if ($district === '__unassigned') {
+                $sql .= " AND (p.address IS NULL OR TRIM(p.address) = '')";
+            } elseif ($district !== '') {
+                $sql .= " AND p.address LIKE ?";
+                $params[] = '%' . $district . '%';
+            }
+            $pitches = array_merge(
+                $pitches,
+                $this->connection->executeQuery($sql, $params)->fetchAllAssociative()
+            );
         }
 
-        $sql .= " ORDER BY p.price_per_hour ASC, p.id ASC";
-
-        return $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
+        usort($pitches, static function ($a, $b) {
+            $priceOrder = (float)$a['price_per_hour'] <=> (float)$b['price_per_hour'];
+            return $priceOrder !== 0 ? $priceOrder : ((int)$a['id'] <=> (int)$b['id']);
+        });
+        return $pitches;
     }
 
     public function getBlockedCourts(int $pitchId, string $date, string $startTime, string $endTime): array
@@ -133,9 +176,11 @@ class Pitch extends Model
         ] as $field) {
             if (array_key_exists($field, $data)) {
                 $sql .= ", {$field} = ?";
-                $params[] = in_array($field, ['has_lighting', 'has_changing_room', 'has_parking', 'field_count'], true)
-                    ? (int)$data[$field]
-                    : $data[$field];
+                if (in_array($field, ['has_lighting', 'has_changing_room', 'has_parking', 'field_count'], true)) {
+                    $params[] = (int)$data[$field];
+                } else {
+                    $params[] = $data[$field];
+                }
             }
         }
 
@@ -158,7 +203,7 @@ class Pitch extends Model
 
     public function count()
     {
-        $sql = "SELECT COUNT(*) AS total FROM {$this->table} WHERE status = 'active'";
+        $sql = "SELECT COUNT(*) AS total FROM {$this->table} WHERE status = 'active' AND is_merged = 0";
         $row = $this->connection->executeQuery($sql)->fetchAssociative();
         return $row['total'] ?? 0;
     }
