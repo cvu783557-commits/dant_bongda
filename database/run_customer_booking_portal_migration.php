@@ -28,6 +28,7 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS booking_series (
     booking_month DATE NOT NULL,
     recurrence_type ENUM('daily_30','weekdays') NOT NULL DEFAULT 'daily_30',
     recurrence_weekdays VARCHAR(20) NULL,
+    checkin_token CHAR(64) NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
     total_price DECIMAL(12,0) NOT NULL DEFAULT 0,
@@ -37,6 +38,7 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS booking_series (
     payment_status ENUM('unpaid','deposit','partial','paid') NOT NULL DEFAULT 'unpaid',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE INDEX uq_booking_series_checkin_token (checkin_token),
     INDEX idx_booking_series_customer (customer_id),
     INDEX idx_booking_series_pitch_month (pitch_id, booking_month),
     CONSTRAINT fk_booking_series_customer FOREIGN KEY (customer_id)

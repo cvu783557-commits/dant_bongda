@@ -50,7 +50,20 @@ $checkInStatus = match ($booking['status']) {
                         <td>Sân</td>
                         <td><?php echo e($booking['pitch_name'] ?? ''); ?> · Sân số <?php echo str_pad((string)($booking['court_number'] ?? 1), 2, '0', STR_PAD_LEFT); ?></td>
                     </tr>
-                    <tr><td>Ngày đặt</td><td><?php echo e(formatDate($booking['booking_date'])); ?></td></tr>
+                    <tr>
+                        <td><?php echo !empty($seriesDateRange) ? 'Thời gian đặt gói tháng' : 'Ngày đặt'; ?></td>
+                        <td>
+                            <?php if (!empty($seriesDateRange)): ?>
+                                <?php echo e(formatDate($seriesDateRange['start_date'])); ?>
+                                – <?php echo e(formatDate($seriesDateRange['end_date'])); ?>
+                                <div class="small text-muted">
+                                    Ngày check-in của buổi này: <?php echo e(formatDate($booking['booking_date'])); ?>
+                                </div>
+                            <?php else: ?>
+                                <?php echo e(formatDate($booking['booking_date'])); ?>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
                     <tr>
                         <td>Giờ chơi</td>
                         <td><?php echo e(formatTime($booking['start_time'])); ?> – <?php echo e(formatTime($booking['end_time'])); ?></td>

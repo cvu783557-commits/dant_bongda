@@ -1747,14 +1747,42 @@ class PitchController extends Controller
 
         $bookings = $this->booking->getForUser((int)$currentUser['id']);
         $serviceRequests = $this->serviceRequest->forCustomer((int)$currentUser['id']);
+        $seriesCheckInTokens = [];
+        $seriesDateRanges = [];
+        $monthlyQrAssigned = [];
         foreach ($bookings as &$booking) {
-            $booking['checkin_token'] = $booking['status'] === Booking::STATUS_CONFIRMED
-                && $booking['booking_date'] >= date('Y-m-d')
-                ? $this->booking->getOrCreateCheckInToken(
-                    (int)$booking['id'],
-                    (int)$currentUser['id']
-                )
-                : null;
+            $booking['checkin_token'] = null;
+            $booking['checkin_is_monthly'] = false;
+            $booking['checkin_series_range'] = null;
+
+            if ($booking['status'] !== Booking::STATUS_CONFIRMED
+                || $booking['booking_date'] < date('Y-m-d')) {
+                continue;
+            }
+
+            if (!empty($booking['series_id'])) {
+                $seriesId = (int)$booking['series_id'];
+                if (!array_key_exists($seriesId, $seriesCheckInTokens)) {
+                    $seriesCheckInTokens[$seriesId] = $this->booking->getOrCreateSeriesCheckInToken(
+                        $seriesId,
+                        (int)$currentUser['id']
+                    );
+                    $seriesDateRanges[$seriesId] = $this->booking->getSeriesDateRange($seriesId);
+                }
+
+                if (!isset($monthlyQrAssigned[$seriesId])) {
+                    $booking['checkin_token'] = $seriesCheckInTokens[$seriesId];
+                    $booking['checkin_is_monthly'] = true;
+                    $booking['checkin_series_range'] = $seriesDateRanges[$seriesId];
+                    $monthlyQrAssigned[$seriesId] = true;
+                }
+                continue;
+            }
+
+            $booking['checkin_token'] = $this->booking->getOrCreateCheckInToken(
+                (int)$booking['id'],
+                (int)$currentUser['id']
+            );
         }
         unset($booking);
 

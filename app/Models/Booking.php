@@ -516,11 +516,57 @@ class Booking extends Model
         return !empty($booking['checkin_token']) ? (string)$booking['checkin_token'] : null;
     }
 
+    public function getOrCreateSeriesCheckInToken(int $seriesId, int $userId): ?string
+    {
+        $series = $this->connection->executeQuery(
+            "SELECT s.checkin_token
+             FROM booking_series s
+             INNER JOIN {$this->table} b ON b.series_id = s.id
+             WHERE s.id = ? AND b.created_by = ? AND b.status = ?
+               AND b.booking_date >= ?
+             LIMIT 1",
+            [$seriesId, $userId, self::STATUS_CONFIRMED, date('Y-m-d')]
+        )->fetchAssociative();
+
+        if (!$series) {
+            return null;
+        }
+
+        if (empty($series['checkin_token'])) {
+            $token = bin2hex(random_bytes(32));
+            $this->connection->executeStatement(
+                'UPDATE booking_series SET checkin_token = ? WHERE id = ? AND checkin_token IS NULL',
+                [$token, $seriesId]
+            );
+            $series = $this->connection->executeQuery(
+                'SELECT checkin_token FROM booking_series WHERE id = ? LIMIT 1',
+                [$seriesId]
+            )->fetchAssociative();
+        }
+
+        return !empty($series['checkin_token']) ? (string)$series['checkin_token'] : null;
+    }
+
     public function findByCheckInToken(string $token): ?array
     {
+        $today = date('Y-m-d');
+        $booking = $this->connection->executeQuery(
+            $this->buildBaseQuery() . "
+             AND b.booking_date = ? AND b.status IN (?, ?)
+             AND b.series_id IN (
+                 SELECT s.id FROM booking_series s WHERE s.checkin_token = ?
+             )
+             ORDER BY b.start_time ASC, b.id ASC LIMIT 1",
+            [$today, self::STATUS_CONFIRMED, self::STATUS_IN_PROGRESS, $token]
+        )->fetchAssociative();
+
+        if ($booking) {
+            return $booking;
+        }
+
         return $this->connection->executeQuery(
             $this->buildBaseQuery() . " AND b.checkin_token = ? AND b.booking_date = ? LIMIT 1",
-            [$token, date('Y-m-d')]
+            [$token, $today]
         )->fetchAssociative() ?: null;
     }
 
@@ -1667,6 +1713,55 @@ class Booking extends Model
                     'success' => false,
                     'error' => 'Chưa thể hoàn thành: vui lòng ghi nhận thanh toán đủ số tiền trước.',
                 ];
+            }
+        }
+
+        if ($newStatus === self::STATUS_CONFIRMED && !empty($booking['series_id'])) {
+            $valid = $this->isValidStatusTransition($booking['status'], $newStatus);
+            if (!$valid['ok']) {
+                return ['success' => false, 'error' => $valid['message']];
+            }
+
+            $seriesId = (int)$booking['series_id'];
+            $this->connection->beginTransaction();
+            try {
+                $seriesBookings = $this->connection->executeQuery(
+                    "SELECT id, status FROM {$this->table} WHERE series_id = ? FOR UPDATE",
+                    [$seriesId]
+                )->fetchAllAssociative();
+                if (!$seriesBookings) {
+                    $this->connection->rollBack();
+                    return ['success' => false, 'error' => 'Không tìm thấy các lịch trong gói đặt tháng.'];
+                }
+
+                foreach ($seriesBookings as $seriesBooking) {
+                    if (in_array($seriesBooking['status'], [
+                        self::STATUS_CONFIRMED,
+                        self::STATUS_CANCELLED,
+                    ], true)) {
+                        continue;
+                    }
+                    $valid = $this->isValidStatusTransition($seriesBooking['status'], $newStatus);
+                    if (!$valid['ok']) {
+                        $this->connection->rollBack();
+                        return ['success' => false, 'error' => $valid['message']];
+                    }
+                }
+
+                $this->connection->executeStatement(
+                    "UPDATE {$this->table}
+                     SET status = ?, updated_at = NOW()
+                     WHERE series_id = ? AND status = ?",
+                    [$newStatus, $seriesId, self::STATUS_PENDING]
+                );
+                $this->connection->commit();
+                return ['success' => true];
+            } catch (\Throwable $e) {
+                if ($this->connection->isTransactionActive()) {
+                    $this->connection->rollBack();
+                }
+                error_log('Monthly booking confirmation failed for series #' . $seriesId . ': ' . $e->getMessage());
+                return ['success' => false, 'error' => 'Không thể xác nhận gói đặt tháng. Vui lòng thử lại.'];
             }
         }
 
