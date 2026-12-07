@@ -50,6 +50,7 @@ $router->get('/site-revision', static function () {
 $router->get('/',  PitchController::class . '@index');
 $router->get('/policies', PolicyController::class . '@index');
 $router->get('/schedule', PitchController::class . '@schedule');
+$router->get('/my-account', PitchController::class . '@myAccount');
 $router->get('/my-bookings', PitchController::class . '@myBookings');
 $router->get('/pitches/book-11', PitchMergeRequestController::class . '@index');
 $router->post('/pitches/book-11', PitchMergeRequestController::class . '@store');
