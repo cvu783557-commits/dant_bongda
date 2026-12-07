@@ -717,7 +717,7 @@ class BookingController extends Controller
 
         $token = $_POST['checkin_token'] ?? '';
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/i', $token)) {
-            setFlash('error', 'Mã QR check-in không hợp lệ.');
+            setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
             redirect('admin/check-in');
             return;
         }
@@ -725,7 +725,7 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-            setFlash('error', 'Mã QR đã hết hạn hoặc không tìm thấy đơn đặt sân trong ngày hôm nay.');
+            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
             redirect('admin/check-in');
             return;
         }
