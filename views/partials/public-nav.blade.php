@@ -22,7 +22,15 @@
                     </li>
                 <?php endif; ?>
                 <?php if (!empty($currentUser)): ?>
-                    <li class="nav-item"><span class="nav-link">Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span></li>
+                    <li class="nav-item">
+                        <?php if (($currentUser['role'] ?? '') === 'USER'): ?>
+                            <a class="nav-link" href="<?php echo route('my-account'); ?>">
+                                Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)
+                            </a>
+                        <?php else: ?>
+                            <span class="nav-link">Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span>
+                        <?php endif; ?>
+                    </li>
                     <?php if (($currentUser['role'] ?? '') === 'ADMIN'): ?>
                         <li class="nav-item"><a class="nav-link" href="<?php echo route('admin/bookings'); ?>">Quản trị</a></li>
                     <?php endif; ?>

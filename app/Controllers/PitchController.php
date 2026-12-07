@@ -1770,6 +1770,21 @@ class PitchController extends Controller
         ]);
     }
 
+    public function myAccount()
+    {
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để xem thông tin tài khoản.');
+            redirect('login');
+            return;
+        }
+
+        return view('account.profile', [
+            'currentUser' => $currentUser,
+            'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
+        ]);
+    }
+
     public function requestServices($id)
     {
         $currentUser = $this->user->getActiveUser();

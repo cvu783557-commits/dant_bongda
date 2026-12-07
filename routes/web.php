@@ -48,6 +48,7 @@ $router->get('/site-revision', static function () {
 $router->get('/',  PitchController::class . '@index');
 $router->get('/policies', PolicyController::class . '@index');
 $router->get('/schedule', PitchController::class . '@schedule');
+$router->get('/my-account', PitchController::class . '@myAccount');
 $router->get('/my-bookings', PitchController::class . '@myBookings');
 $router->post('/my-bookings/(\d+)/cancel-request', PitchController::class . '@requestCancellation');
 $router->post('/my-bookings/(\d+)/service-requests', PitchController::class . '@requestServices');
