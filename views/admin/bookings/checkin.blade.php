@@ -222,10 +222,10 @@
                        placeholder="Quét mã QR hoặc nhập mã 64 ký tự" autocomplete="off" required>
             </div>
             <div class="col-md-4 d-flex align-items-end">
-                <button type="submit" class="btn btn-success">Xác nhận check-in</button>
+                <button type="submit" class="btn btn-success">Tra cứu thông tin QR</button>
             </div>
         </form>
-        <div class="small text-muted mt-2" id="qrScannerMessage" role="status"></div>
+        <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
     </div>
 </div>
 
@@ -362,6 +362,7 @@
     const cameraPicker = document.getElementById('cameraPicker');
     const imageInput = document.getElementById('qrImageInput');
     const input = document.getElementById('checkinTokenInput');
+    const form = input.form;
     const message = document.getElementById('qrScannerMessage');
     let qrScanner = null;
     let submitted = false;
@@ -372,9 +373,16 @@
     }
 
     function extractToken(rawText) {
-        const match = String(rawText || '').trim().match(/[a-fA-F0-9]{64}/);
-        return match ? match[0].toLowerCase() : '';
+        const text = String(rawText || '').trim();
+        return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
     }
+
+    input.addEventListener('invalid', function () {
+        input.setCustomValidity('Mã QR không đúng. Mã check-in phải gồm đúng 64 ký tự.');
+    });
+    input.addEventListener('input', function () {
+        input.setCustomValidity('');
+    });
 
     async function stopScanner() {
         if (qrScanner) {
@@ -392,14 +400,15 @@
         if (submitted) return;
         const token = extractToken(rawText);
         if (!token) {
-            message.textContent = 'Mã QR không hợp lệ. QR cần chứa mã check-in 64 ký tự.';
+            message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
             return;
         }
         submitted = true;
         input.value = token;
-        message.textContent = 'Đã quét mã. Đang gửi yêu cầu check-in…';
+        input.setCustomValidity('');
+        message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
         stopScanner();
-        input.form.requestSubmit();
+        form.requestSubmit();
     }
 
     async function startWithCamera(cameraId) {
