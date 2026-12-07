@@ -718,7 +718,7 @@ class BookingController extends Controller
 
         $token = $_POST['checkin_token'] ?? '';
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/i', $token)) {
-            setFlash('error', 'Mã QR check-in không hợp lệ.');
+            setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
             redirect('admin/check-in');
             return;
         }
@@ -726,7 +726,11 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
+<<<<<<< HEAD
             setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
+=======
+            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
+>>>>>>> origin/main
             redirect('admin/check-in');
             return;
         }

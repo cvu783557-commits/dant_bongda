@@ -222,10 +222,14 @@
                        placeholder="Quét mã QR hoặc nhập mã 64 ký tự" autocomplete="off" required>
             </div>
             <div class="col-md-4 d-flex align-items-end">
-                <button type="submit" class="btn btn-success">Xác nhận check-in</button>
+                <button type="submit" class="btn btn-success">Tra cứu thông tin QR</button>
             </div>
         </form>
+<<<<<<< HEAD
         <div class="alert d-none mt-2" id="qrScannerMessage" role="alert" aria-live="assertive"></div>
+=======
+        <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
+>>>>>>> origin/main
     </div>
 </div>
 
@@ -362,6 +366,7 @@
     const cameraPicker = document.getElementById('cameraPicker');
     const imageInput = document.getElementById('qrImageInput');
     const input = document.getElementById('checkinTokenInput');
+    const form = input.form;
     const message = document.getElementById('qrScannerMessage');
     let qrScanner = null;
     let submitted = false;
@@ -378,11 +383,23 @@
     }
 
     function extractToken(rawText) {
+<<<<<<< HEAD
         const value = String(rawText || '').trim();
         const prefixedToken = value.match(/^BALL247-CHECKIN:([a-fA-F0-9]{64})$/);
         if (prefixedToken) return prefixedToken[1].toLowerCase();
         return /^[a-fA-F0-9]{64}$/.test(value) ? value.toLowerCase() : '';
+=======
+        const text = String(rawText || '').trim();
+        return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
+>>>>>>> origin/main
     }
+
+    input.addEventListener('invalid', function () {
+        input.setCustomValidity('Mã QR không đúng. Mã check-in phải gồm đúng 64 ký tự.');
+    });
+    input.addEventListener('input', function () {
+        input.setCustomValidity('');
+    });
 
     async function stopScanner() {
         if (scanHintTimer) {
@@ -404,16 +421,25 @@
         if (submitted) return;
         const token = extractToken(rawText);
         if (!token) {
+<<<<<<< HEAD
             submitted = true;
             showMessage('QR này không phải mã check-in Ball247. Hãy quét mã trong mục Lịch sử đặt sân của khách.', 'danger');
             stopScanner();
+=======
+            message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
+>>>>>>> origin/main
             return;
         }
         submitted = true;
         input.value = token;
+<<<<<<< HEAD
         showMessage('Đã quét mã. Đang gửi yêu cầu check-in…', 'success');
+=======
+        input.setCustomValidity('');
+        message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
+>>>>>>> origin/main
         stopScanner();
-        input.form.requestSubmit();
+        form.requestSubmit();
     }
 
     async function startWithCamera(cameraId) {
