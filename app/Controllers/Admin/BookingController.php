@@ -725,7 +725,7 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-            setFlash('error', 'Mã QR đã hết hạn hoặc không tìm thấy đơn đặt sân trong ngày hôm nay.');
+            setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
             redirect('admin/check-in');
             return;
         }
@@ -805,8 +805,18 @@ class BookingController extends Controller
 
     private function getCheckInWindowMessage(array $booking): string
     {
-        if ($booking['booking_date'] !== date('Y-m-d')) {
-            return 'Chỉ check-in được đơn đặt sân trong ngày hôm nay.';
+        $today = date('Y-m-d');
+        if ($booking['booking_date'] > $today) {
+            $start = strtotime($booking['booking_date'] . ' ' . $booking['start_time']);
+            $bookingDayStart = strtotime($booking['booking_date'] . ' 00:00:00');
+            $openAt = max($bookingDayStart, $start - 20 * 60);
+            return 'Đơn đặt sân ngày ' . date('d/m/Y', strtotime($booking['booking_date']))
+                . '. Chỉ được check-in từ ' . date('H:i d/m/Y', $openAt)
+                . ' (20 phút trước giờ bắt đầu).';
+        }
+        if ($booking['booking_date'] < $today) {
+            return 'Đơn đặt sân ngày ' . date('d/m/Y', strtotime($booking['booking_date']))
+                . ' đã qua; không thể check-in.';
         }
 
         $now = time();
@@ -830,7 +840,7 @@ class BookingController extends Controller
     {
         $bookingId = (int)$booking['id'];
         if ($booking['booking_date'] !== date('Y-m-d')) {
-            setFlash('error', 'Chỉ check-in được đơn đặt sân trong ngày hôm nay.');
+            setFlash('error', $this->getCheckInWindowMessage($booking));
             return;
         }
         if ($booking['status'] !== Booking::STATUS_CONFIRMED) {

@@ -519,8 +519,8 @@ class Booking extends Model
     public function findByCheckInToken(string $token): ?array
     {
         return $this->connection->executeQuery(
-            $this->buildBaseQuery() . " AND b.checkin_token = ? AND b.booking_date = ? LIMIT 1",
-            [$token, date('Y-m-d')]
+            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
+            [$token]
         )->fetchAssociative() ?: null;
     }
 
@@ -1251,6 +1251,9 @@ class Booking extends Model
                 $sqlParts[] = "cancellation_reason = ?";
                 $params[] = trim($data['cancellation_reason']) ?: null;
             }
+            if ($timeOrPitchChanged) {
+                $sqlParts[] = "checkin_token = NULL";
+            }
             $sqlParts[] = "updated_at = NOW()";
 
             $params[] = (int)$id;
@@ -1675,8 +1678,16 @@ class Booking extends Model
             return ['success' => false, 'error' => $valid['message']];
         }
 
-        $sql = "UPDATE {$this->table} SET status = ?, updated_at = NOW() WHERE id = ?";
-        $this->connection->executeStatement($sql, [$newStatus, (int)$id]);
+        $checkInToken = $newStatus === self::STATUS_CONFIRMED
+            && $booking['booking_date'] >= date('Y-m-d')
+            ? (!empty($booking['checkin_token'])
+                ? (string)$booking['checkin_token']
+                : bin2hex(random_bytes(32)))
+            : null;
+        $sql = "UPDATE {$this->table}
+                SET status = ?, checkin_token = ?, updated_at = NOW()
+                WHERE id = ?";
+        $this->connection->executeStatement($sql, [$newStatus, $checkInToken, (int)$id]);
         return ['success' => true];
     }
 
