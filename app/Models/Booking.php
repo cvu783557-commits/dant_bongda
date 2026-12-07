@@ -564,6 +564,27 @@ class Booking extends Model
      */
     public function checkOverlap($pitchId, $date, $startTime, $endTime, $excludeId = null, $courtNumber = 1)
     {
+        $isMerged = $this->connection->executeQuery(
+            'SELECT is_merged FROM pitches WHERE id = ?',
+            [(int)$pitchId]
+        )->fetchOne();
+        if ((int)$isMerged === 1) {
+            $mergeWindow = $this->connection->executeQuery(
+                "SELECT 1 FROM pitch_merges
+                 WHERE merged_pitch_id = ? AND merge_date = ? AND status = 'active'
+                   AND start_time <= ? AND end_time >= ?
+                 LIMIT 1",
+                [(int)$pitchId, $date, $startTime, $endTime]
+            )->fetchOne();
+            if ($mergeWindow === false) {
+                return [
+                    'merge_unavailable' => true,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                ];
+            }
+        }
+
         $sql = "SELECT b.*, c.name AS customer_name, c.phone AS customer_phone
                 FROM {$this->table} b
                 LEFT JOIN customers c ON c.id = b.customer_id
@@ -702,7 +723,9 @@ class Booking extends Model
                 $this->connection->rollBack();
                 return [
                     'success' => false,
-                    'error'   => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                    'error'   => !empty($overlap['merge_unavailable'])
+                        ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                        : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                     'overlap' => $overlap,
                 ];
             }
@@ -1214,7 +1237,9 @@ class Booking extends Model
                     $this->connection->rollBack();
                     return [
                         'success' => false,
-                        'error'   => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                        'error'   => !empty($overlap['merge_unavailable'])
+                            ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                            : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                     ];
                 }
 

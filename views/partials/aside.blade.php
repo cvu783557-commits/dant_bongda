@@ -82,6 +82,12 @@
             </a>
         </li>
         <li class="nav-item mb-1">
+            <a class="nav-link text-dark <?php echo (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/pitch-merges') !== false) ? 'bg-success text-white' : ''; ?>"
+               href="<?php echo route('admin/pitch-merges'); ?>">
+                🔗 Quản lý ghép sân
+            </a>
+        </li>
+        <li class="nav-item mb-1">
             <a class="nav-link text-dark <?php echo (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/services') !== false) ? 'bg-success text-white' : ''; ?>"
                href="<?php echo route('admin/services'); ?>">
                 🛒 Quản lý dịch vụ

@@ -10,6 +10,7 @@
             <ul class="navbar-nav">
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'home' ? 'active' : ''; ?>" href="<?php echo route('/'); ?>">Trang chủ</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'pitches' ? 'active' : ''; ?>" href="<?php echo route('/'); ?>#pitches">Danh sách sân</a></li>
+                <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'pitch11' ? 'active' : ''; ?>" href="<?php echo route('pitches/book-11'); ?>">Đặt sân 11</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'schedule' ? 'active' : ''; ?>" href="<?php echo route('schedule'); ?>">Xem lịch sân</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'my-bookings' ? 'active' : ''; ?>" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'services' ? 'active' : ''; ?>" href="<?php echo route('services'); ?>">Dịch vụ</a></li>

@@ -64,7 +64,12 @@
                  alt="<?php echo htmlspecialchars($pitch['name']); ?>">
             <h2 class="fw-bold mb-2"><?php echo htmlspecialchars($pitch['name']); ?></h2>
             <div class="d-flex flex-wrap gap-2 mb-3">
-                <span class="badge bg-success-subtle text-success border border-success-subtle">Sân <?php echo (int)$pitch['type']; ?> người</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle"><?php echo !empty($pitch['is_merged']) ? 'Sân ghép · ' : 'Sân '; ?><?php echo (int)$pitch['type']; ?> người</span>
+                <?php if (!empty($merge)): ?>
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        <?php echo e(formatDate($merge['merge_date'])); ?> · <?php echo e(substr($merge['start_time'], 0, 5)); ?>–<?php echo e(substr($merge['end_time'], 0, 5)); ?>
+                    </span>
+                <?php endif; ?>
                 <span class="text-success fw-bold fs-5">Giá thường: <?php echo formatMoney($pitch['price_per_hour']); ?> / giờ</span>
                 <span class="badge <?php echo ($pitch['status'] ?? 'active') === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle'; ?>">
                     <?php echo (($pitch['status'] ?? 'active') === 'active') ? 'Đang hoạt động' : 'Tạm đóng'; ?>
@@ -284,9 +289,12 @@
                                        name="date"
                                        value="<?php echo htmlspecialchars($date); ?>"
                                        min="<?php echo date('Y-m-d'); ?>"
+                                       <?php if (!empty($merge)): ?>max="<?php echo e($merge['merge_date']); ?>"<?php endif; ?>
+                                       <?php if (!empty($merge)): ?>readonly<?php endif; ?>
                                        class="form-control"
                                        required>
                             </div>
+                            <?php if (empty($merge)): ?>
                             <div class="col-sm-4">
                                 <select name="court" class="form-select" aria-label="Chọn sân con">
                                     <?php for ($court = 1; $court <= $fieldCount; $court++): ?>
@@ -299,8 +307,19 @@
                             <div class="col-sm-2">
                             <button type="submit" class="btn btn-outline-success">Xem lịch</button>
                             </div>
+                            <?php endif; ?>
                         </div>
                     </form>
+
+                    <?php if (!empty($merge)): ?>
+                        <div class="alert alert-info py-2">
+                            <?php if (!empty($merge['reserved_for_user_id'])): ?>
+                                Yêu cầu của bạn đã được ghép. Chỉ đặt được đúng khung giờ <?php echo e(substr($merge['start_time'], 0, 5)); ?>–<?php echo e(substr($merge['end_time'], 0, 5)); ?>.
+                            <?php else: ?>
+                                Đây là lịch ghép tạm; chỉ có thể đặt trong ngày và khung giờ trên.
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <form method="post" id="bookingForm" action="<?php echo route('bookings'); ?>" novalidate>
                         <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
@@ -312,8 +331,10 @@
                             <label class="form-label fw-semibold">Hình thức đặt sân</label>
                             <select name="booking_mode" id="booking_mode" class="form-select">
                                 <option value="single" <?php echo ($old['booking_mode'] ?? 'single') === 'single' ? 'selected' : ''; ?>>Đặt một lần</option>
+                                <?php if (empty($merge)): ?>
                                 <option value="monthly" <?php echo ($old['booking_mode'] ?? '') === 'monthly' ? 'selected' : ''; ?>>Đặt cố định theo tháng (đủ 30 ngày)</option>
                                 <option value="monthly_weekdays" <?php echo ($old['booking_mode'] ?? '') === 'monthly_weekdays' ? 'selected' : ''; ?>>Đặt cố định theo các ngày trong tuần của tháng</option>
+                                <?php endif; ?>
                             </select>
                         </div>
 
@@ -426,25 +447,35 @@
                         </div>
 
                         <div class="row g-3 mb-3" id="regularTimeFields">
-                            <div class="col-6">
-                                <label class="form-label fw-semibold">Giờ bắt đầu <span class="text-danger">*</span></label>
-                                <input type="time" id="start_time" name="start_time"
-                                       value="<?php echo htmlspecialchars($old['start_time'] ?? '00:00'); ?>"
-                                       min="<?php echo htmlspecialchars($minStart); ?>"
-                                       max="<?php echo htmlspecialchars($maxStart); ?>"
-                                       class="form-control" required>
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label fw-semibold">Giờ kết thúc <span class="text-danger">*</span></label>
-                                <input type="time" id="end_time" name="end_time"
-                                       value="<?php echo htmlspecialchars($old['end_time'] ?? '00:00'); ?>"
-                                       min="<?php echo htmlspecialchars($minEnd); ?>"
-                                       max="<?php echo htmlspecialchars($maxEnd); ?>"
-                                       class="form-control" required>
-                            </div>
+                            <?php if (!empty($merge['reserved_for_user_id'])): ?>
+                                <input type="hidden" id="start_time" name="start_time" value="<?php echo e(substr($merge['start_time'], 0, 5)); ?>">
+                                <input type="hidden" id="end_time" name="end_time" value="<?php echo e(substr($merge['end_time'], 0, 5)); ?>">
+                            <?php else: ?>
+                                <div class="col-6">
+                                    <label class="form-label fw-semibold">Giờ bắt đầu <span class="text-danger">*</span></label>
+                                    <input type="time" id="start_time" name="start_time"
+                                           value="<?php echo htmlspecialchars($old['start_time'] ?? '00:00'); ?>"
+                                           min="<?php echo htmlspecialchars($minStart); ?>"
+                                           max="<?php echo htmlspecialchars($maxStart); ?>"
+                                           class="form-control" required>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label fw-semibold">Giờ kết thúc <span class="text-danger">*</span></label>
+                                    <input type="time" id="end_time" name="end_time"
+                                           value="<?php echo htmlspecialchars($old['end_time'] ?? '00:00'); ?>"
+                                           min="<?php echo htmlspecialchars($minEnd); ?>"
+                                           max="<?php echo htmlspecialchars($maxEnd); ?>"
+                                           class="form-control" required>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <div class="card border-0 bg-light mb-4" id="dailyAvailabilityTable">
+                            <?php if (!empty($merge['reserved_for_user_id'])): ?>
+                                <div class="card-body">
+                                    Khung giờ đặt: <strong><?php echo e(substr($merge['start_time'], 0, 5)); ?>–<?php echo e(substr($merge['end_time'], 0, 5)); ?></strong>
+                                </div>
+                            <?php else: ?>
                             <div class="card-body">
                                 <h6 class="fw-bold mb-3">Tình trạng Sân <?php echo (int)$courtNumber; ?> — Ngày <?php echo formatDate($date); ?></h6>
                                 <div class="row g-2">
@@ -500,6 +531,7 @@
                                     Bấm một khung giờ để chọn; bấm khung liền kề để nối thêm giờ. Khung đang diễn ra chỉ đặt được thời gian còn lại; khung đã đặt không thể chọn.
                                 </div>
                             </div>
+                            <?php endif; ?>
                         </div>
 
                         <div id="overlapBox" class="alert d-none mb-3">                        </div>
