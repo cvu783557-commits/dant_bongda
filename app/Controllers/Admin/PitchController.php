@@ -39,7 +39,8 @@ class PitchController extends Controller
     {
         $pitches = array_values(array_filter(
             $this->pitch->all(),
-            static fn ($pitch) => in_array((int)$pitch['type'], [5, 7], true)
+            static fn ($pitch) => empty($pitch['is_merged'])
+                && in_array((int)$pitch['type'], [5, 7], true)
         ));
 
         $success = getFlash('success');
@@ -67,7 +68,8 @@ class PitchController extends Controller
         // Chỉ lấy các sân đang hoạt động, đồng bộ bộ lọc loại sân với trang Quản lý sân.
         $pitches = array_values(array_filter(
             $this->pitch->all('active'),
-            static fn ($pitch) => in_array((int)$pitch['type'], [5, 7], true)
+            static fn ($pitch) => empty($pitch['is_merged'])
+                && in_array((int)$pitch['type'], [5, 7], true)
         ));
 
         $booking = new Booking();

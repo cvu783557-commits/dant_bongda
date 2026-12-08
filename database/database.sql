@@ -46,10 +46,68 @@ CREATE TABLE IF NOT EXISTS pitches (
     has_parking    TINYINT(1) NOT NULL DEFAULT 0,
     extra_services TEXT NULL,
     status         ENUM('active','inactive') NOT NULL DEFAULT 'active',
+    is_merged      TINYINT(1) NOT NULL DEFAULT 0,
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_pitch_type (type),
     INDEX idx_pitch_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pitch_merges (
+    id             INT PRIMARY KEY AUTO_INCREMENT,
+    merged_pitch_id INT NOT NULL,
+    merge_date     DATE NOT NULL,
+    start_time     TIME NOT NULL,
+    end_time       TIME NOT NULL,
+    status         ENUM('active','cancelled') NOT NULL DEFAULT 'active',
+    created_by     INT NULL,
+    reserved_for_user_id INT NULL,
+    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_pitch_merge_virtual_pitch (merged_pitch_id),
+    INDEX idx_pitch_merge_date_status (merge_date, status),
+    INDEX idx_pitch_merge_reserved_user (reserved_for_user_id),
+    CONSTRAINT fk_pitch_merge_virtual_pitch FOREIGN KEY (merged_pitch_id)
+        REFERENCES pitches(id) ON DELETE CASCADE,
+    CONSTRAINT fk_pitch_merge_creator FOREIGN KEY (created_by)
+        REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_pitch_merge_reserved_user FOREIGN KEY (reserved_for_user_id)
+        REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_pitch_merge_time CHECK (start_time < end_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pitch_merge_components (
+    merge_id INT NOT NULL,
+    pitch_id INT NOT NULL,
+    PRIMARY KEY (merge_id, pitch_id),
+    INDEX idx_pitch_merge_component_pitch (pitch_id),
+    CONSTRAINT fk_pitch_merge_component_merge FOREIGN KEY (merge_id)
+        REFERENCES pitch_merges(id) ON DELETE CASCADE,
+    CONSTRAINT fk_pitch_merge_component_pitch FOREIGN KEY (pitch_id)
+        REFERENCES pitches(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pitch_merge_requests (
+    id             INT PRIMARY KEY AUTO_INCREMENT,
+    user_id        INT NOT NULL,
+    customer_name  VARCHAR(100) NOT NULL,
+    customer_phone VARCHAR(20) NOT NULL,
+    customer_email VARCHAR(100) NULL,
+    merge_date     DATE NOT NULL,
+    start_time     TIME NOT NULL,
+    end_time       TIME NOT NULL,
+    note           VARCHAR(500) NULL,
+    status         ENUM('pending','matched','cancelled') NOT NULL DEFAULT 'pending',
+    pitch_merge_id INT NULL,
+    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_pitch_merge_request_user (user_id, created_at),
+    INDEX idx_pitch_merge_request_status (status, merge_date),
+    CONSTRAINT fk_pitch_merge_request_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_pitch_merge_request_merge FOREIGN KEY (pitch_merge_id)
+        REFERENCES pitch_merges(id) ON DELETE SET NULL,
+    CONSTRAINT chk_pitch_merge_request_time CHECK (start_time < end_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS time_slots (
@@ -80,16 +138,20 @@ CREATE TABLE IF NOT EXISTS pitch_locks (
     start_time TIME NOT NULL,
     end_time   TIME NOT NULL,
     reason     VARCHAR(255) NULL,
+    pitch_merge_id INT NULL,
     created_by INT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_lock_pitch_date (pitch_id, lock_date),
     INDEX idx_lock_pitch_court_date (pitch_id, court_number, lock_date),
+    INDEX idx_pitch_lock_merge (pitch_merge_id),
     INDEX idx_lock_start_time (start_time),
     CONSTRAINT fk_pitchlock_pitch FOREIGN KEY (pitch_id)
         REFERENCES pitches(id) ON DELETE CASCADE,
     CONSTRAINT fk_pitchlock_user FOREIGN KEY (created_by)
         REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_pitch_lock_merge FOREIGN KEY (pitch_merge_id)
+        REFERENCES pitch_merges(id) ON DELETE CASCADE,
     CONSTRAINT chk_lock_time CHECK (start_time < end_time),
     CONSTRAINT chk_lock_range CHECK (
         start_time >= '06:00:00' AND end_time <= '23:00:00'

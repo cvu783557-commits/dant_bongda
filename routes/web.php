@@ -1,11 +1,13 @@
 <?php
 
 use App\Controllers\PitchController;
+use App\Controllers\PitchMergeRequestController;
 use App\Controllers\PolicyController;
 use App\Controllers\Admin\AuthController;
 use App\Controllers\Admin\BookingController as AdminBookingController;
 use App\Controllers\Admin\CustomerController as AdminCustomerController;
 use App\Controllers\Admin\PitchController as AdminPitchController;
+use App\Controllers\Admin\PitchMergeController as AdminPitchMergeController;
 use App\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Controllers\Admin\UserController as AdminUserController;
 use App\Controllers\Admin\PolicyController as AdminPolicyController;
@@ -48,7 +50,12 @@ $router->get('/site-revision', static function () {
 $router->get('/',  PitchController::class . '@index');
 $router->get('/policies', PolicyController::class . '@index');
 $router->get('/schedule', PitchController::class . '@schedule');
+$router->get('/my-account', PitchController::class . '@myAccount');
 $router->get('/my-bookings', PitchController::class . '@myBookings');
+$router->get('/pitches/book-11', PitchMergeRequestController::class . '@index');
+$router->post('/pitches/book-11', PitchMergeRequestController::class . '@store');
+$router->get('/pitches/request-11', PitchMergeRequestController::class . '@index');
+$router->post('/pitches/request-11', PitchMergeRequestController::class . '@store');
 $router->post('/my-bookings/(\d+)/cancel-request', PitchController::class . '@requestCancellation');
 $router->post('/my-bookings/(\d+)/service-requests', PitchController::class . '@requestServices');
 $router->post('/my-bookings/(\d+)/rating', PitchController::class . '@rateBooking');
@@ -98,6 +105,13 @@ $router->get('/admin/pitches/(\d+)/edit',         AdminPitchController::class . 
 $router->post('/admin/pitches/(\d+)',            AdminPitchController::class . '@update');
 $router->post('/admin/pitches/(\d+)/toggle-status', AdminPitchController::class . '@toggleStatus');
 $router->post('/admin/pitches/(\d+)/delete',      AdminPitchController::class . '@destroy');
+
+// Admin -> Ghép sân theo lịch
+$router->get('/admin/pitch-merges', AdminPitchMergeController::class . '@index');
+$router->post('/admin/pitch-merges', AdminPitchMergeController::class . '@store');
+$router->post('/admin/pitch-merges/(\d+)/cancel', AdminPitchMergeController::class . '@cancel');
+$router->post('/admin/pitch-merges/requests/(\d+)/assign', AdminPitchMergeController::class . '@assignRequest');
+$router->post('/admin/pitch-merges/requests/(\d+)/reject', AdminPitchMergeController::class . '@rejectRequest');
 
 // Admin -> Quản lý dịch vụ (đồ uống, thiết bị, phụ trội)
 $router->get('/admin/services',                        AdminServiceController::class . '@index');
