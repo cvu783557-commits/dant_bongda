@@ -114,6 +114,42 @@ class BookingController extends Controller
         ]);
     }
 
+    public function monthlyBookings()
+    {
+        $month = trim((string)($_GET['month'] ?? ''));
+        if ($month !== '' && !preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = '';
+        }
+        if ($month !== '') {
+            [$year, $monthNumber] = array_map('intval', explode('-', $month));
+            if (!checkdate($monthNumber, 1, $year)) {
+                $month = '';
+            }
+        }
+
+        $filters = [
+            'q' => trim((string)($_GET['q'] ?? '')),
+            'month' => $month,
+        ];
+        $series = $this->booking->monthlySeriesForAdmin($filters);
+        foreach ($series as &$item) {
+            $item['payment_status'] = Booking::calcPaymentStatus(
+                $item['total_price'],
+                $item['deposit'],
+                $item['paid_amount']
+            );
+        }
+        unset($item);
+
+        return view('admin.bookings.monthly', [
+            'series' => $series,
+            'filters' => $filters,
+            'success' => getFlash('success'),
+            'error' => getFlash('error'),
+            'currentUser' => $this->currentUser(),
+        ]);
+    }
+
     public function serviceRequests()
     {
         return view('admin.bookings.service_requests', [

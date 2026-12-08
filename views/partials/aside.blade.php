@@ -51,6 +51,12 @@
             </a>
         </li>
         <li class="nav-item mb-1">
+            <a class="nav-link text-dark <?php echo (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/monthly-bookings') !== false) ? 'bg-success text-white' : ''; ?>"
+               href="<?php echo route('admin/monthly-bookings'); ?>">
+                📅 Quản lý đặt sân theo tháng
+            </a>
+        </li>
+        <li class="nav-item mb-1">
             <a class="nav-link text-dark <?php echo (
                 (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/bookings') !== false)
                 && (strpos($_SERVER['REQUEST_URI'] ?? '', 'admin/bookings/calendar') === false)
