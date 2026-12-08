@@ -1080,6 +1080,50 @@ class Booking extends Model
         return $map;
     }
 
+    public function monthlySeriesForAdmin(array $filters = []): array
+    {
+        $where = [];
+        $params = [];
+
+        if (!empty($filters['month']) && preg_match('/^\d{4}-\d{2}$/', (string)$filters['month'])) {
+            [$year, $month] = array_map('intval', explode('-', $filters['month']));
+            if (checkdate($month, 1, $year)) {
+                $where[] = 's.booking_month = ?';
+                $params[] = sprintf('%04d-%02d-01', $year, $month);
+            }
+        }
+        if (!empty($filters['q'])) {
+            $query = '%' . trim((string)$filters['q']) . '%';
+            $where[] = '(CAST(s.id AS CHAR) LIKE ? OR c.name LIKE ? OR c.phone LIKE ? OR p.name LIKE ?)';
+            array_push($params, $query, $query, $query, $query);
+        }
+
+        $sql = "SELECT s.id AS series_id, s.booking_month, s.recurrence_type, s.court_number,
+                       s.recurrence_weekdays, s.start_time, s.end_time, s.created_at,
+                       c.name AS customer_name, c.phone AS customer_phone,
+                       p.name AS pitch_name, p.type AS pitch_type,
+                       b.first_booking_id, b.occurrence_count, b.start_date, b.end_date,
+                       b.total_price, b.deposit, b.paid_amount
+                FROM booking_series s
+                JOIN (
+                    SELECT series_id, MIN(id) AS first_booking_id, COUNT(*) AS occurrence_count,
+                           MIN(booking_date) AS start_date, MAX(booking_date) AS end_date,
+                           SUM(total_price) AS total_price, SUM(deposit) AS deposit,
+                           SUM(paid_amount) AS paid_amount
+                    FROM {$this->table}
+                    WHERE series_id IS NOT NULL
+                    GROUP BY series_id
+                ) b ON b.series_id = s.id
+                LEFT JOIN customers c ON c.id = s.customer_id
+                LEFT JOIN pitches p ON p.id = s.pitch_id";
+        if ($where) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY s.booking_month DESC, s.created_at DESC, s.id DESC';
+
+        return $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
+    }
+
     /**
      * Ghi nhận thanh toán cho CẢ gói đặt tháng (series).
      * Phân bổ số tiền vào các booking con theo thứ tự ngày tăng dần.
