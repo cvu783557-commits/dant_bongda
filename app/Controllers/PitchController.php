@@ -17,6 +17,7 @@ use App\Models\Service;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\Vnpay;
+use App\Services\BookingNotifier;
 use Rakit\Validation\Validator;
 
 class PitchController extends Controller
@@ -1231,6 +1232,7 @@ class PitchController extends Controller
         $bookingId = $isMonthly
             ? (int)$result['first_booking_id']
             : (int)$result['id'];
+        $this->sendBookingCreatedNotification((int)$bookingId);
         foreach ($_SESSION['booking_payment_checkouts'] ?? [] as $existingToken => $existingCheckout) {
             if (!is_array($existingCheckout)
                 || (int)($existingCheckout['created_at'] ?? 0) < time() - self::CHECKOUT_TTL_SECONDS) {
@@ -1534,6 +1536,61 @@ class PitchController extends Controller
         return true;
     }
 
+    /**
+     * Gửi email hóa đơn + thông tin đặt sân sau khi khách thanh toán thành công.
+     * Không được phép làm gián đoạn luồng thanh toán nên mọi lỗi đều chỉ ghi log.
+     *
+     * @param bool $defer  true: đẩy vào hàng đợi shutdown (dành cho IPN, phản hồi VNPay nhanh).
+     *                      false: gửi đồng bộ (dành cho vnpay-return của trình duyệt).
+     */
+    private function sendPaymentConfirmationEmail(
+        int $bookingId,
+        ?string $transactionRef = null,
+        ?string $transactionNo = null,
+        bool $defer = false
+    ): void {
+        $send = static function () use ($bookingId, $transactionRef, $transactionNo): void {
+            try {
+                (new BookingNotifier())->notifyPaid($bookingId, $transactionRef, $transactionNo);
+            } catch (\Throwable $e) {
+                error_log(
+                    'Không gửi được email xác nhận thanh toán cho đơn #' . $bookingId
+                    . ': ' . $e->getMessage()
+                );
+            }
+        };
+
+        if ($defer) {
+            // Phản hồi VNPay (IPN) cần được trả về ngay; gửi mail sau khi output được đẩy đi.
+            register_shutdown_function(static function () use ($send): void {
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                }
+                $send();
+            });
+
+            return;
+        }
+
+        $send();
+    }
+
+    /**
+     * Gửi email thông báo đơn đặt sân mới (gửi ngay khi khách tạo đơn, chưa cần thanh toán).
+     * Mọi lỗi chỉ ghi log, không làm gián đoạn luồng đặt sân.
+     */
+    private function sendBookingCreatedNotification(int $bookingId): void
+    {
+        try {
+            (new BookingNotifier())->notifyCreated($bookingId);
+        } catch (\Throwable $e) {
+            error_log(
+                'Không gửi được email thông báo đơn đặt sân #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
     private function getBookingPaymentCheckout(string $token, int $userId): ?array
     {
         $checkout = $_SESSION['booking_payment_checkouts'][$token] ?? null;
@@ -1644,6 +1701,9 @@ class PitchController extends Controller
                     'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
                     'payment:booking:' . (int)$bookingId
                 );
+                if (!empty($payment['first_confirmation'])) {
+                    $this->sendPaymentConfirmationEmail((int)$bookingId, $transactionRef, $transactionNo);
+                }
             }
         } else {
             $reason = 'VNPay từ chối thanh toán (mã phản hồi '
@@ -1797,6 +1857,14 @@ class PitchController extends Controller
             'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
             'payment:booking:' . (int)$bookingId
         );
+        if (!empty($payment['first_confirmation'])) {
+            $this->sendPaymentConfirmationEmail(
+                (int)$bookingId,
+                $transactionRef,
+                $transactionNo,
+                true // defer: gửi mail sau khi đã trả lời VNPay để không chặn phản hồi
+            );
+        }
         echo json_encode(['RspCode' => '00', 'Message' => 'Confirm Success']);
     }
 

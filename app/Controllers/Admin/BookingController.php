@@ -16,6 +16,7 @@ use App\Models\PitchMerge;
 use App\Models\PitchLock;
 use App\Models\TimeSlot;
 use App\Models\User;
+use App\Services\BookingNotifier;
 use Rakit\Validation\Validator;
 
 class BookingController extends Controller
@@ -434,6 +435,22 @@ class BookingController extends Controller
         );
     }
 
+    /**
+     * Gửi email xác nhận đã nhận đủ tiền cọc (cho khách + quản trị).
+     * Mọi lỗi chỉ ghi log, không làm gián đoạn thao tác quản trị.
+     */
+    private function sendDepositConfirmationEmail(int $bookingId): void
+    {
+        try {
+            (new BookingNotifier())->notifyPaid($bookingId);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email xác nhận cọc cho đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
     /* ============================================================
      *  DASHBOARD - THỐNG KÊ TỔNG QUAN
      * ============================================================ */
@@ -726,11 +743,14 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-<<<<<<< HEAD
-            setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
-=======
+
             setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
->>>>>>> origin/main
+
+
+            setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
+
+            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
+
             redirect('admin/check-in');
             return;
         }
@@ -1045,6 +1065,11 @@ class BookingController extends Controller
             return;
         }
 
+        // Nếu quản trị tạo đơn đã ghi nhận đủ tiền cọc thì gửi email xác nhận thanh toán.
+        if ($deposit > 0 && $paid >= $deposit) {
+            $this->sendDepositConfirmationEmail((int)$result['id']);
+        }
+
         unset($_SESSION['old']);
         setFlash('success', 'Thêm lịch đặt sân thành công! Mã đơn #' . $result['id']);
         redirect('admin/bookings/' . $result['id']);
@@ -1252,6 +1277,15 @@ class BookingController extends Controller
             setFlash('error', $result['error']);
             redirect('admin/bookings/' . $id . '/edit');
             return;
+        }
+
+        // Nếu quản trị vừa xác nhận tiền cọc (paid_amount >= deposit) và trước đó chưa đủ cọc
+        // thì gửi email xác nhận thanh toán cho khách + quản trị.
+        $oldPaid = (float)$booking['paid_amount'];
+        $newPaid = (float)$update['paid_amount'];
+        $deposit = (float)$update['deposit'];
+        if ($deposit > 0 && $newPaid >= $deposit && $oldPaid < $deposit) {
+            $this->sendDepositConfirmationEmail((int)$id);
         }
 
         unset($_SESSION['old']);
