@@ -96,17 +96,30 @@
                             && $booking['booking_date'] >= date('Y-m-d')): ?>
                             <?php if (!empty($booking['checkin_token'])): ?>
                                 <div class="alert alert-success mb-3">
-                                    <div class="fw-bold mb-2">Mã QR check-in — đưa nhân viên quét khi đến sân</div>
+                                    <div class="fw-bold mb-2">
+                                        <?php echo !empty($booking['checkin_is_monthly'])
+                                            ? 'Mã QR check-in dùng chung cho gói đặt tháng'
+                                            : 'Mã QR check-in — đưa nhân viên quét khi đến sân'; ?>
+                                    </div>
                                     <div class="p-3 border rounded bg-white d-flex flex-column align-items-center">
                                         <div class="booking-checkin-qr"
                                              data-checkin-token="<?php echo e($booking['checkin_token']); ?>"></div>
                                         <div class="small text-secondary mt-2 text-center">
-                                            Đơn #<?php echo (int)$booking['id']; ?> ·
-                                            <?php echo e(formatDate($booking['booking_date'])); ?> ·
-                                            Sân <?php echo (int)($booking['court_number'] ?? 1); ?>
+                                            <?php if (!empty($booking['checkin_is_monthly'])): ?>
+                                                Gói tháng #<?php echo (int)$booking['series_id']; ?> ·
+                                                <?php echo e(formatDate($booking['checkin_series_range']['start_date'])); ?>
+                                                – <?php echo e(formatDate($booking['checkin_series_range']['end_date'])); ?> ·
+                                                Sân <?php echo (int)($booking['court_number'] ?? 1); ?>
+                                            <?php else: ?>
+                                                Đơn #<?php echo (int)$booking['id']; ?> ·
+                                                <?php echo e(formatDate($booking['booking_date'])); ?> ·
+                                                Sân <?php echo (int)($booking['court_number'] ?? 1); ?>
+                                            <?php endif; ?>
                                         </div>
                                         <p class="small text-secondary mt-1 mb-0 text-center">
-                                            Bạn có thể đưa màn hình này cho nhân viên hoặc gửi mã QR cho người đến sân thay bạn.
+                                            <?php echo !empty($booking['checkin_is_monthly'])
+                                                ? 'Dùng cùng mã này cho các buổi đã xác nhận trong gói. Nhân viên chỉ check-in được buổi có lịch hôm nay.'
+                                                : 'Bạn có thể đưa màn hình này cho nhân viên hoặc gửi mã QR cho người đến sân thay bạn.'; ?>
                                         </p>
                                     </div>
                                 </div>

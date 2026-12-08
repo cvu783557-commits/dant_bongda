@@ -782,8 +782,12 @@ class BookingController extends Controller
         $canCheckIn = $booking['booking_date'] === date('Y-m-d')
             && $booking['status'] === Booking::STATUS_CONFIRMED
             && $this->isWithinCheckInWindow($booking);
+        $seriesDateRange = !empty($booking['series_id'])
+            ? $this->booking->getSeriesDateRange((int)$booking['series_id'])
+            : null;
         return view('admin.bookings.checkin_details', [
             'booking' => $booking,
+            'seriesDateRange' => $seriesDateRange,
             'canCheckIn' => $canCheckIn,
             'checkInWindowMessage' => $this->getCheckInWindowMessage($booking),
             'success' => getFlash('success'),
