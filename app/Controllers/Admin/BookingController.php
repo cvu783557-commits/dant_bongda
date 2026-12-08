@@ -114,6 +114,42 @@ class BookingController extends Controller
         ]);
     }
 
+    public function monthlyBookings()
+    {
+        $month = trim((string)($_GET['month'] ?? ''));
+        if ($month !== '' && !preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = '';
+        }
+        if ($month !== '') {
+            [$year, $monthNumber] = array_map('intval', explode('-', $month));
+            if (!checkdate($monthNumber, 1, $year)) {
+                $month = '';
+            }
+        }
+
+        $filters = [
+            'q' => trim((string)($_GET['q'] ?? '')),
+            'month' => $month,
+        ];
+        $series = $this->booking->monthlySeriesForAdmin($filters);
+        foreach ($series as &$item) {
+            $item['payment_status'] = Booking::calcPaymentStatus(
+                $item['total_price'],
+                $item['deposit'],
+                $item['paid_amount']
+            );
+        }
+        unset($item);
+
+        return view('admin.bookings.monthly', [
+            'series' => $series,
+            'filters' => $filters,
+            'success' => getFlash('success'),
+            'error' => getFlash('error'),
+            'currentUser' => $this->currentUser(),
+        ]);
+    }
+
     public function serviceRequests()
     {
         return view('admin.bookings.service_requests', [
@@ -798,9 +834,15 @@ class BookingController extends Controller
         $seriesDateRange = !empty($booking['series_id'])
             ? $this->booking->getSeriesDateRange((int)$booking['series_id'])
             : null;
+        $seriesSummary = null;
+        if (!empty($booking['series_id'])) {
+            $seriesMap = $this->booking->getSeriesSummary([(int)$booking['series_id']]);
+            $seriesSummary = $seriesMap[(int)$booking['series_id']] ?? null;
+        }
         return view('admin.bookings.checkin_details', [
             'booking' => $booking,
             'seriesDateRange' => $seriesDateRange,
+            'seriesSummary' => $seriesSummary,
             'canCheckIn' => $canCheckIn,
             'checkInWindowMessage' => $this->getCheckInWindowMessage($booking),
             'success' => getFlash('success'),

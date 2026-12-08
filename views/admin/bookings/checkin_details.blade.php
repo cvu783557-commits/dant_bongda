@@ -5,7 +5,13 @@
 <?php
 $bookingId = (int)$booking['id'];
 $bookingCodeValue = 'BK' . str_pad((string)$bookingId, 6, '0', STR_PAD_LEFT);
-$remaining = max(0, (float)$booking['total_price'] - (float)$booking['paid_amount']);
+$displayTotal = $seriesSummary
+    ? (float)$seriesSummary['total_price']
+    : (float)$booking['total_price'];
+$displayPaid = $seriesSummary
+    ? (float)$seriesSummary['paid_amount']
+    : (float)$booking['paid_amount'];
+$remaining = max(0, $displayTotal - $displayPaid);
 $checkInStatus = match ($booking['status']) {
     \App\Models\Booking::STATUS_CONFIRMED => ['Chờ check-in', 'warning'],
     \App\Models\Booking::STATUS_IN_PROGRESS => ['Đã check-in', 'success'],
@@ -79,8 +85,11 @@ $checkInStatus = match ($booking['status']) {
                     <tr><th scope="col" style="width:48%">Trường</th><th scope="col" class="text-end">Thông tin</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td>Tổng tiền</td><td class="text-end"><?php echo e(formatMoney($booking['total_price'])); ?></td></tr>
-                    <tr><td>Đã thanh toán</td><td class="text-end text-success"><?php echo e(formatMoney($booking['paid_amount'])); ?></td></tr>
+                    <tr>
+                        <td>Tổng tiền<?php echo $seriesSummary ? ' (cả gói tháng)' : ''; ?></td>
+                        <td class="text-end"><?php echo e(formatMoney($displayTotal)); ?></td>
+                    </tr>
+                    <tr><td>Đã thanh toán</td><td class="text-end text-success"><?php echo e(formatMoney($displayPaid)); ?></td></tr>
                     <tr><td>Còn lại</td><td class="text-end fw-semibold"><?php echo e(formatMoney($remaining)); ?></td></tr>
                 </tbody>
             </table>

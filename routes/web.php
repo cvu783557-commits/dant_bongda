@@ -128,6 +128,7 @@ $router->post('/admin/services/(\d+)/delete',          AdminServiceController::c
 $router->get('/admin/bookings',                       AdminBookingController::class . '@index');
 $router->get('/admin/check-in',                       AdminBookingController::class . '@checkInDesk');
 $router->get('/admin/payments',                       AdminBookingController::class . '@payments');
+$router->get('/admin/monthly-bookings',               AdminBookingController::class . '@monthlyBookings');
 $router->get('/admin/check-in/(\d+)',                  AdminBookingController::class . '@checkInDetails');
 $router->post('/admin/bookings/(\d+)/check-in',       AdminBookingController::class . '@checkIn');
 $router->post('/admin/check-in/scan',                 AdminBookingController::class . '@checkInQr');
