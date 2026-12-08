@@ -79,7 +79,8 @@ CREATE TABLE IF NOT EXISTS pitch_merges (
 CREATE TABLE IF NOT EXISTS pitch_merge_components (
     merge_id INT NOT NULL,
     pitch_id INT NOT NULL,
-    PRIMARY KEY (merge_id, pitch_id),
+    court_number INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (merge_id, pitch_id, court_number),
     INDEX idx_pitch_merge_component_pitch (pitch_id),
     CONSTRAINT fk_pitch_merge_component_merge FOREIGN KEY (merge_id)
         REFERENCES pitch_merges(id) ON DELETE CASCADE,

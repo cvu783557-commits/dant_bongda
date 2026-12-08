@@ -33,10 +33,12 @@
                             <div class="col-md-6 col-xl-4">
                                 <label class="border rounded p-3 d-flex gap-2 h-100">
                                     <input class="form-check-input merge-pitch-option mt-1" type="checkbox"
-                                           name="pitch_ids[]" value="<?php echo (int)$pitch['id']; ?>"
+                                           name="pitch_ids[]" value="<?php echo (int)$pitch['id']; ?>:<?php echo (int)$pitch['court_number']; ?>"
                                            data-name="<?php echo e($pitch['name']); ?>"
                                            data-type="<?php echo (int)$pitch['type']; ?>"
+                                           data-court-number="<?php echo (int)$pitch['court_number']; ?>"
                                            data-price="<?php echo (int)$pitch['price_per_hour']; ?>"
+                                           data-field-count="<?php echo (int)$pitch['field_count']; ?>"
                                            data-address="<?php echo e(trim((string)$pitch['address'])); ?>">
                                     <span>
                                         <span class="fw-semibold d-block"><?php echo e($pitch['name']); ?></span>
@@ -139,9 +141,11 @@
                                         <div class="col-md-6 col-xl-4">
                                             <label class="border rounded p-2 d-flex gap-2 h-100">
                                                 <input class="form-check-input request-pitch-option mt-1" type="checkbox"
-                                                       name="pitch_ids[]" value="<?php echo (int)$pitch['id']; ?>"
+                                                       name="pitch_ids[]" value="<?php echo (int)$pitch['id']; ?>:<?php echo (int)$pitch['court_number']; ?>"
                                                        data-name="<?php echo e($pitch['name']); ?>"
                                                        data-address="<?php echo e(trim((string)$pitch['address'])); ?>"
+                                                       data-type="<?php echo (int)$pitch['type']; ?>"
+                                                       data-court-number="<?php echo (int)$pitch['court_number']; ?>"
                                                        data-price="<?php echo (int)$pitch['price_per_hour']; ?>"
                                                        <?php echo (int)$pitch['is_available'] === 1 ? '' : 'disabled'; ?>>
                                                 <span>
@@ -268,7 +272,7 @@
         price.value = String(total);
         if (!name.dataset.edited) {
             name.value = selected.length
-                ? 'Sân ghép: ' + selected.map(option => option.dataset.name).join(' + ')
+                ? 'Sân ghép: ' + selected.map(option => `${option.dataset.type} người sân ${option.dataset.courtNumber}`).join(' + ')
                 : 'Sân ghép';
         }
         updateEligibility();
@@ -279,12 +283,18 @@
         const addressesMatch = selected.length >= 2
             && selected[0].dataset.address !== ''
             && selected.every(option => option.dataset.address === selected[0].dataset.address);
-        const countValid = mergeType.value !== '11' || selected.length === 2;
+        const types = selected.map(option => Number(option.dataset.type)).sort((a, b) => a - b).join('+');
+        const elevenValid = selected.length === 2
+            && (types === '5+7' || types === '7+7');
+        const countValid = mergeType.value !== '11' || elevenValid;
         const eligible = selected.length >= 2 && addressesMatch && countValid;
         submit.disabled = !eligible;
 
         if (mergeType.value === '11' && selected.length !== 2) {
             status.textContent = 'Chế độ sân 11 người cần chọn đúng hai sân.';
+            status.className = 'form-text mt-2 text-danger';
+        } else if (mergeType.value === '11' && !elevenValid) {
+            status.textContent = 'Sân 11 chỉ ghép hai sân 7 người hoặc một sân 7 với một sân 5.';
             status.className = 'form-text mt-2 text-danger';
         } else if (selected.length < 2) {
             status.textContent = 'Chọn ít nhất hai sân cùng địa chỉ; admin sẽ kiểm tra lịch trống.';
@@ -318,16 +328,22 @@ document.querySelectorAll('.request-assign-form').forEach(form => {
         price.value = String(total);
         if (!name.dataset.edited) {
             name.value = selected.length
-                ? 'Sân 11 ghép: ' + selected.map(option => option.dataset.name).join(' + ')
+                ? 'Sân 11 ghép: ' + selected.map(option => `${option.dataset.type} người sân ${option.dataset.courtNumber}`).join(' + ')
                 : 'Sân 11 ghép yêu cầu';
         }
         const sameAddress = selected.length === 2
             && selected[0].dataset.address !== ''
             && selected.every(option => option.dataset.address === selected[0].dataset.address);
-        submit.disabled = selected.length !== 2 || !sameAddress;
+        const types = selected.map(option => Number(option.dataset.type)).sort((a, b) => a - b).join('+');
+        const valid11 = types === '5+7' || types === '7+7';
+        submit.disabled = selected.length !== 2 || !sameAddress || !valid11;
         status.textContent = selected.length !== 2
             ? 'Chọn đúng hai sân đang trống.'
-            : (sameAddress ? 'Hai sân cùng địa chỉ; máy chủ sẽ kiểm tra lại lịch trước khi ghép.' : 'Chọn hai sân cùng địa chỉ.');
+            : (!sameAddress
+                ? 'Chọn hai sân cùng địa chỉ.'
+                : (!valid11
+                    ? 'Chỉ ghép hai sân 7 người hoặc một sân 7 với một sân 5.'
+                    : 'Hai sân cùng địa chỉ và đang trống; máy chủ sẽ kiểm tra lại lịch trước khi ghép.'));
         status.className = 'small mt-2 ' + (submit.disabled ? 'text-danger' : 'text-success');
     };
     options.forEach(option => option.addEventListener('change', update));

@@ -65,18 +65,18 @@
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold" for="request-start">Bắt đầu</label>
                                 <select id="request-start" class="form-select" name="start_time" required>
-                                    <?php for ($hour = 6; $hour <= 22; $hour++): ?>
+                                    <?php for ($hour = 0; $hour <= 22; $hour++): ?>
                                         <?php $time = sprintf('%02d:00', $hour); ?>
-                                        <option value="<?php echo $time; ?>" <?php echo ($old['start_time'] ?? '18:00') === $time ? 'selected' : ''; ?>><?php echo $time; ?></option>
+                                        <option value="<?php echo $time; ?>" <?php echo ($old['start_time'] ?? '00:00') === $time ? 'selected' : ''; ?>><?php echo $time; ?></option>
                                     <?php endfor; ?>
                                 </select>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold" for="request-end">Kết thúc</label>
                                 <select id="request-end" class="form-select" name="end_time" required>
-                                    <?php for ($hour = 7; $hour <= 23; $hour++): ?>
+                                    <?php for ($hour = 0; $hour <= 23; $hour++): ?>
                                         <?php $time = sprintf('%02d:00', $hour); ?>
-                                        <option value="<?php echo $time; ?>" <?php echo ($old['end_time'] ?? '19:00') === $time ? 'selected' : ''; ?>><?php echo $time; ?></option>
+                                        <option value="<?php echo $time; ?>" <?php echo ($old['end_time'] ?? '00:00') === $time ? 'selected' : ''; ?>><?php echo $time; ?></option>
                                     <?php endfor; ?>
                                 </select>
                             </div>

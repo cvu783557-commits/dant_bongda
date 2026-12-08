@@ -83,7 +83,9 @@ class PitchMergeController extends Controller
 
         if (!is_array($pitchIds)
             || count($pitchIds) < 2
-            || count(array_filter($pitchIds, static fn ($id) => !is_scalar($id) || !ctype_digit((string)$id))) > 0) {
+            || count(array_filter($pitchIds, static function ($id) {
+                return !is_string($id) || !preg_match('/^\d+:\d+$/', $id);
+            })) > 0) {
             setFlash('error', 'Chọn ít nhất hai sân hợp lệ để ghép.');
             redirect('admin/pitch-merges');
             return;
@@ -131,7 +133,7 @@ class PitchMergeController extends Controller
         }
 
         $result = $this->pitchMerge->create([
-            'pitch_ids' => array_map('intval', $pitchIds),
+            'pitch_ids' => array_values($pitchIds),
             'merged_type' => $mergedType,
             'name' => trim($name),
             'merge_date' => $date,
@@ -193,7 +195,9 @@ class PitchMergeController extends Controller
 
         $pitchIds = $_POST['pitch_ids'] ?? null;
         if (!is_array($pitchIds) || count($pitchIds) !== 2
-            || count(array_filter($pitchIds, static fn ($value) => !is_scalar($value) || !ctype_digit((string)$value))) > 0) {
+            || count(array_filter($pitchIds, static function ($value) {
+                return !is_string($value) || !preg_match('/^\d+:\d+$/', $value);
+            })) > 0) {
             setFlash('error', 'Chọn đúng hai sân hợp lệ để ghép yêu cầu.');
             redirect('admin/pitch-merges');
             return;
@@ -212,7 +216,7 @@ class PitchMergeController extends Controller
         }
 
         $result = $this->pitchMerge->assignRequest((int)$id, [
-            'pitch_ids' => array_map('intval', $pitchIds),
+            'pitch_ids' => array_values($pitchIds),
             'name' => trim($name),
             'price_per_hour' => (int)$price,
         ], (int)($this->user->getActiveUser()['id'] ?? 0));
