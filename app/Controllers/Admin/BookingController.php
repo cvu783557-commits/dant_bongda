@@ -743,14 +743,7 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-
-            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
-
-
             setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
-
-            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
-
             redirect('admin/check-in');
             return;
         }
@@ -805,9 +798,15 @@ class BookingController extends Controller
         $seriesDateRange = !empty($booking['series_id'])
             ? $this->booking->getSeriesDateRange((int)$booking['series_id'])
             : null;
+        $seriesSummary = null;
+        if (!empty($booking['series_id'])) {
+            $seriesMap = $this->booking->getSeriesSummary([(int)$booking['series_id']]);
+            $seriesSummary = $seriesMap[(int)$booking['series_id']] ?? null;
+        }
         return view('admin.bookings.checkin_details', [
             'booking' => $booking,
             'seriesDateRange' => $seriesDateRange,
+            'seriesSummary' => $seriesSummary,
             'canCheckIn' => $canCheckIn,
             'checkInWindowMessage' => $this->getCheckInWindowMessage($booking),
             'success' => getFlash('success'),

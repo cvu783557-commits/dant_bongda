@@ -565,8 +565,8 @@ class Booking extends Model
         }
 
         return $this->connection->executeQuery(
-            $this->buildBaseQuery() . " AND b.checkin_token = ? AND b.booking_date = ? LIMIT 1",
-            [$token, $today]
+            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
+            [$token]
         )->fetchAssociative() ?: null;
     }
 
