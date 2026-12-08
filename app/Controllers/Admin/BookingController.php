@@ -16,6 +16,7 @@ use App\Models\PitchMerge;
 use App\Models\PitchLock;
 use App\Models\TimeSlot;
 use App\Models\User;
+use App\Services\BookingNotifier;
 use Rakit\Validation\Validator;
 
 class BookingController extends Controller
@@ -432,6 +433,22 @@ class BookingController extends Controller
             route('my-bookings'),
             'cancellation:request:' . (int)$request['id'] . ':' . $event
         );
+    }
+
+    /**
+     * Gửi email xác nhận đã nhận đủ tiền cọc (cho khách + quản trị).
+     * Mọi lỗi chỉ ghi log, không làm gián đoạn thao tác quản trị.
+     */
+    private function sendDepositConfirmationEmail(int $bookingId): void
+    {
+        try {
+            (new BookingNotifier())->notifyPaid($bookingId);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email xác nhận cọc cho đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
     }
 
     /* ============================================================
@@ -1047,6 +1064,11 @@ class BookingController extends Controller
             return;
         }
 
+        // Nếu quản trị tạo đơn đã ghi nhận đủ tiền cọc thì gửi email xác nhận thanh toán.
+        if ($deposit > 0 && $paid >= $deposit) {
+            $this->sendDepositConfirmationEmail((int)$result['id']);
+        }
+
         unset($_SESSION['old']);
         setFlash('success', 'Thêm lịch đặt sân thành công! Mã đơn #' . $result['id']);
         redirect('admin/bookings/' . $result['id']);
@@ -1254,6 +1276,15 @@ class BookingController extends Controller
             setFlash('error', $result['error']);
             redirect('admin/bookings/' . $id . '/edit');
             return;
+        }
+
+        // Nếu quản trị vừa xác nhận tiền cọc (paid_amount >= deposit) và trước đó chưa đủ cọc
+        // thì gửi email xác nhận thanh toán cho khách + quản trị.
+        $oldPaid = (float)$booking['paid_amount'];
+        $newPaid = (float)$update['paid_amount'];
+        $deposit = (float)$update['deposit'];
+        if ($deposit > 0 && $newPaid >= $deposit && $oldPaid < $deposit) {
+            $this->sendDepositConfirmationEmail((int)$id);
         }
 
         unset($_SESSION['old']);

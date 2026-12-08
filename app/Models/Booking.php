@@ -1196,7 +1196,8 @@ class Booking extends Model
                 return ['success' => false, 'error' => 'Lịch đặt tháng không còn đầy đủ để ghi nhận thanh toán.'];
             }
 
-            if ((float)$series['paid_amount'] < (float)$series['deposit']) {
+            $firstConfirmation = (float)$series['paid_amount'] < (float)$series['deposit'];
+            if ($firstConfirmation) {
                 foreach ($bookings as $booking) {
                     $paymentStatus = self::calcPaymentStatus(
                         (float)$booking['total_price'],
@@ -1236,7 +1237,7 @@ class Booking extends Model
             }
 
             $this->connection->commit();
-            return ['success' => true];
+            return ['success' => true, 'first_confirmation' => $firstConfirmation];
         } catch (\Throwable $e) {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
@@ -1695,7 +1696,8 @@ class Booking extends Model
 
             $paid = (float)$booking['paid_amount'];
             $deposit = (float)$booking['deposit'];
-            if ($paid < $deposit) {
+            $firstConfirmation = $paid < $deposit;
+            if ($firstConfirmation) {
                 $paid = $deposit;
                 $paymentStatus = self::calcPaymentStatus((float)$booking['total_price'], $deposit, $paid);
                 $this->connection->executeStatement(
@@ -1718,7 +1720,7 @@ class Booking extends Model
             }
 
             $this->connection->commit();
-            return ['success' => true];
+            return ['success' => true, 'first_confirmation' => $firstConfirmation];
         } catch (\Throwable $e) {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();

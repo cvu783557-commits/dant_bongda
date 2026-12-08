@@ -422,7 +422,7 @@
         showMessage('Đã quét mã. Đang gửi yêu cầu check-in…', 'success');
         stopScanner();
         form.requestSubmit();
-    }
+  }
 
     async function startWithCamera(cameraId) {
         if (!window.Html5Qrcode) {
