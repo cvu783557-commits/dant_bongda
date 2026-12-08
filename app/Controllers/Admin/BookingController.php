@@ -743,14 +743,7 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-
-            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
-
-
             setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
-
-            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
-
             redirect('admin/check-in');
             return;
         }

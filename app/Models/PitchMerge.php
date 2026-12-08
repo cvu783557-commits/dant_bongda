@@ -8,33 +8,69 @@ class PitchMerge extends Model
 {
     public function eligiblePitches(): array
     {
-        return $this->connection->executeQuery(
-            "SELECT id, name, type, price_per_hour, address
+        $pitches = $this->connection->executeQuery(
+            "SELECT id, name, type, price_per_hour, address, field_count
              FROM pitches
-             WHERE status = 'active' AND is_merged = 0 AND field_count = 1
+             WHERE status = 'active' AND is_merged = 0 AND type IN (5, 7)
              ORDER BY address, name, id"
         )->fetchAllAssociative();
+        $courts = [];
+        foreach ($pitches as $pitch) {
+            $fieldCount = max(1, (int)$pitch['field_count']);
+            for ($courtNumber = 1; $courtNumber <= $fieldCount; $courtNumber++) {
+                $courts[] = [
+                    'id' => (int)$pitch['id'],
+                    'court_number' => $courtNumber,
+                    'name' => $pitch['name'] . ' - Sân ' . $courtNumber,
+                    'type' => (int)$pitch['type'],
+                    'price_per_hour' => (int)$pitch['price_per_hour'],
+                    'address' => $pitch['address'],
+                    'field_count' => $fieldCount,
+                ];
+            }
+        }
+        return $courts;
     }
 
     public function pitchesForWindow(string $date, string $startTime, string $endTime): array
     {
-        return $this->connection->executeQuery(
-            "SELECT p.id, p.name, p.type, p.price_per_hour, p.address,
-                    NOT EXISTS (
-                        SELECT 1 FROM bookings b
-                        WHERE b.pitch_id = p.id AND b.court_number = 1
-                          AND b.booking_date = ? AND b.status <> 'cancelled'
-                          AND b.start_time < ? AND b.end_time > ?
-                    ) AND NOT EXISTS (
-                        SELECT 1 FROM pitch_locks l
-                        WHERE l.pitch_id = p.id AND l.court_number = 1
-                          AND l.lock_date = ? AND l.start_time < ? AND l.end_time > ?
-                    ) AS is_available
+        $pitches = $this->connection->executeQuery(
+            "SELECT p.id, p.name, p.type, p.price_per_hour, p.address, p.field_count
              FROM pitches p
-             WHERE p.status = 'active' AND p.is_merged = 0 AND p.field_count = 1
-             ORDER BY p.address, p.name, p.id",
-            [$date, $endTime, $startTime, $date, $endTime, $startTime]
+             WHERE p.status = 'active' AND p.is_merged = 0 AND p.type IN (5, 7)
+             ORDER BY p.address, p.name, p.id"
         )->fetchAllAssociative();
+        $courts = [];
+        foreach ($pitches as $pitch) {
+            $fieldCount = max(1, (int)$pitch['field_count']);
+            for ($courtNumber = 1; $courtNumber <= $fieldCount; $courtNumber++) {
+                $booking = $this->connection->executeQuery(
+                    "SELECT id FROM bookings
+                     WHERE pitch_id = ? AND court_number = ? AND booking_date = ?
+                       AND status <> 'cancelled' AND start_time < ? AND end_time > ?
+                     LIMIT 1",
+                    [(int)$pitch['id'], $courtNumber, $date, $endTime, $startTime]
+                )->fetchAssociative();
+                $lock = $this->connection->executeQuery(
+                    "SELECT id FROM pitch_locks
+                     WHERE pitch_id = ? AND court_number = ? AND lock_date = ?
+                       AND start_time < ? AND end_time > ?
+                     LIMIT 1",
+                    [(int)$pitch['id'], $courtNumber, $date, $endTime, $startTime]
+                )->fetchAssociative();
+                $courts[] = [
+                    'id' => (int)$pitch['id'],
+                    'court_number' => $courtNumber,
+                    'name' => $pitch['name'] . ' - Sân ' . $courtNumber,
+                    'type' => (int)$pitch['type'],
+                    'price_per_hour' => (int)$pitch['price_per_hour'],
+                    'address' => $pitch['address'],
+                    'field_count' => $fieldCount,
+                    'is_available' => !$booking && !$lock ? 1 : 0,
+                ];
+            }
+        }
+        return $courts;
     }
 
     public function all(): array
@@ -43,7 +79,8 @@ class PitchMerge extends Model
             "SELECT pm.id, pm.merged_pitch_id, pm.merge_date, pm.start_time, pm.end_time,
                     pm.status, pm.created_at, p.name AS merged_name, p.type,
                     p.price_per_hour, p.address,
-                    GROUP_CONCAT(cp.name ORDER BY cp.id SEPARATOR ', ') AS component_names,
+                    GROUP_CONCAT(CONCAT(cp.name, ' - Sân ', pmc.court_number)
+                        ORDER BY cp.id, pmc.court_number SEPARATOR ', ') AS component_names,
                     COUNT(DISTINCT b.id) AS active_bookings
              FROM pitch_merges pm
              JOIN pitches p ON p.id = pm.merged_pitch_id
@@ -88,15 +125,49 @@ class PitchMerge extends Model
 
     public function create(array $data, int $createdBy, ?int $reservedForUserId = null): array
     {
-        $pitchIds = array_values(array_unique(array_map('intval', $data['pitch_ids'] ?? [])));
-        if (count($pitchIds) < 2) {
+        $rawPitchIds = $data['pitch_ids'] ?? [];
+
+if (!is_array($rawPitchIds)) {
+    return ['success' => false, 'error' => 'Danh sách sân được chọn không hợp lệ.'];
+}
+
+$componentKeys = [];
+
+foreach ($rawPitchIds as $value) {
+    if (is_int($value) || (is_string($value) && preg_match('/^[1-9]\d*$/D', $value))) {
+        $pitchId = (int)$value;
+        $courtNumber = 1;
+    } elseif (
+        is_string($value)
+        && preg_match('/^([1-9]\d*):([1-9]\d*)$/D', $value, $matches)
+    ) {
+        $pitchId = (int)$matches[1];
+        $courtNumber = (int)$matches[2];
+    } else {
+        return ['success' => false, 'error' => 'Thông tin sân được chọn không hợp lệ.'];
+    }
+
+    if ($pitchId <= 0 || $courtNumber <= 0) {
+        return ['success' => false, 'error' => 'ID sân hoặc số sân con không hợp lệ.'];
+    }
+
+    $componentKeys[] = $pitchId . ':' . $courtNumber;
+}
+
+$componentKeys = array_values(array_unique($componentKeys));
+
+$pitchIds = array_values(array_unique(array_map(
+    static fn ($key) => (int)substr($key, 0, strpos($key, ':')),
+    $componentKeys
+)));
+        if (count($componentKeys) < 2) {
             return ['success' => false, 'error' => 'Chọn ít nhất hai sân để ghép.'];
         }
         $mergedType = (string)($data['merged_type'] ?? 'sum');
         if (!in_array($mergedType, ['sum', '11'], true)) {
             return ['success' => false, 'error' => 'Loại sân ghép không hợp lệ.'];
         }
-        if ($mergedType === '11' && count($pitchIds) !== 2) {
+        if ($mergedType === '11' && count($componentKeys) !== 2) {
             return ['success' => false, 'error' => 'Chế độ sân 11 người cần chọn đúng hai sân thành phần.'];
         }
 
@@ -105,10 +176,10 @@ class PitchMerge extends Model
             sort($pitchIds);
             $placeholders = implode(',', array_fill(0, count($pitchIds), '?'));
             $pitches = $this->connection->executeQuery(
-                "SELECT id, name, type, price_per_hour, address, opening_time, closing_time
+                "SELECT id, name, type, price_per_hour, address, opening_time, closing_time, field_count
                  FROM pitches
                  WHERE id IN ({$placeholders}) AND status = 'active'
-                   AND is_merged = 0 AND field_count = 1
+                   AND is_merged = 0 AND type IN (5, 7)
                  ORDER BY id
                  FOR UPDATE",
                 $pitchIds
@@ -116,6 +187,17 @@ class PitchMerge extends Model
 
             if (count($pitches) !== count($pitchIds)) {
                 throw new \RuntimeException('Một sân đã ngừng hoạt động hoặc không thể ghép.');
+            }
+            $pitchByIdForCourts = [];
+            foreach ($pitches as $pitch) {
+                $pitchByIdForCourts[(int)$pitch['id']] = $pitch;
+            }
+            foreach ($componentKeys as $key) {
+                [$pitchId, $courtNumber] = array_map('intval', explode(':', $key));
+                $pitch = $pitchByIdForCourts[$pitchId] ?? null;
+                if (!$pitch || $courtNumber < 1 || $courtNumber > max(1, (int)$pitch['field_count'])) {
+                    throw new \RuntimeException('Sân con được chọn không tồn tại.');
+                }
             }
 
             $address = trim((string)$pitches[0]['address']);
@@ -137,11 +219,24 @@ class PitchMerge extends Model
                     throw new \RuntimeException('Khung giờ ghép phải nằm trong giờ hoạt động của tất cả sân.');
                 }
 
+            }
+            foreach ($componentKeys as $key) {
+                [$pitchId, $courtNumber] = array_map('intval', explode(':', $key));
+                $pitch = $pitchByIdForCourts[$pitchId];
                 $capacity += (int)$pitch['type'];
                 $basePrice += (float)$pitch['price_per_hour'];
-                $componentNames[] = $pitch['name'];
+                $componentNames[] = $pitch['name'] . ' - Sân ' . $courtNumber;
             }
             if ($mergedType === '11') {
+                $types = [];
+                foreach ($componentKeys as $key) {
+                    $pitchId = (int)substr($key, 0, strpos($key, ':'));
+                    $types[] = (int)$pitchByIdForCourts[$pitchId]['type'];
+                }
+                sort($types);
+                if (!($types === [5, 7] || $types === [7, 7])) {
+                    throw new \RuntimeException('Sân 11 người chỉ ghép được tổ hợp hai sân 7 người hoặc một sân 7 người với một sân 5 người.');
+                }
                 $capacity = 11;
             }
 
@@ -149,13 +244,14 @@ class PitchMerge extends Model
                 throw new \RuntimeException('Tổng sức chứa sân ghép vượt giới hạn cho phép.');
             }
 
-            foreach ($pitches as $pitch) {
+            foreach ($componentKeys as $key) {
+                [$pitchId, $courtNumber] = array_map('intval', explode(':', $key));
                 $overlap = $this->connection->executeQuery(
                     "SELECT id FROM bookings
-                     WHERE pitch_id = ? AND court_number = 1 AND booking_date = ?
+                     WHERE pitch_id = ? AND court_number = ? AND booking_date = ?
                        AND status <> 'cancelled' AND start_time < ? AND end_time > ?
                      LIMIT 1",
-                    [(int)$pitch['id'], $data['merge_date'], $data['end_time'], $data['start_time']]
+                    [$pitchId, $courtNumber, $data['merge_date'], $data['end_time'], $data['start_time']]
                 )->fetchAssociative();
                 if ($overlap) {
                     throw new \RuntimeException('Một sân đã có lịch đặt trong khung giờ này.');
@@ -163,10 +259,10 @@ class PitchMerge extends Model
 
                 $lock = $this->connection->executeQuery(
                     "SELECT id FROM pitch_locks
-                     WHERE pitch_id = ? AND court_number = 1 AND lock_date = ?
+                     WHERE pitch_id = ? AND court_number = ? AND lock_date = ?
                        AND start_time < ? AND end_time > ?
                      LIMIT 1",
-                    [(int)$pitch['id'], $data['merge_date'], $data['end_time'], $data['start_time']]
+                    [$pitchId, $courtNumber, $data['merge_date'], $data['end_time'], $data['start_time']]
                 )->fetchAssociative();
                 if ($lock) {
                     throw new \RuntimeException('Một sân đã bị khóa trong khung giờ này.');
@@ -219,19 +315,23 @@ class PitchMerge extends Model
             );
             $mergeId = (int)$this->connection->lastInsertId();
 
-            foreach ($pitches as $pitch) {
-                $componentId = (int)$pitch['id'];
+            foreach ($componentKeys as $key) {
+                [$componentId, $courtNumber] = array_map('intval', explode(':', $key));
                 $this->connection->executeStatement(
-                    'INSERT INTO pitch_merge_components (merge_id, pitch_id) VALUES (?, ?)',
-                    [$mergeId, $componentId]
+                    'INSERT INTO pitch_merge_components (merge_id, pitch_id, court_number) VALUES (?, ?, ?)',
+                    [$mergeId, $componentId, $courtNumber]
                 );
+            }
+            foreach ($componentKeys as $key) {
+                [$componentId, $courtNumber] = array_map('intval', explode(':', $key));
                 $this->connection->executeStatement(
                     "INSERT INTO pitch_locks
                         (pitch_id, court_number, lock_date, start_time, end_time, reason,
                          pitch_merge_id, created_by, created_at, updated_at)
-                     VALUES (?, 1, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
                     [
                         $componentId,
+                        $courtNumber,
                         $data['merge_date'],
                         $data['start_time'],
                         $data['end_time'],

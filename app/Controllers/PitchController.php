@@ -764,6 +764,12 @@ class PitchController extends Controller
             $data['booking_weekdays'] = array_map('strval', $selectedWeekdays);
         }
 
+        $bookingDate = $data['booking_date'] ?? '';
+        $startTime   = trim($data['start_time'] ?? '') . ':00';
+        $endTime     = trim($data['end_time']   ?? '') . ':00';
+        if (strlen($startTime) === 5) $startTime .= ':00';
+        if (strlen($endTime)   === 5) $endTime   .= ':00';
+
         $pitch = $this->pitch->find((int)($data['pitch_id'] ?? 0));
         if (!$pitch || $pitch['status'] !== 'active') {
             $errors['pitch_id'] = 'Sân không tồn tại hoặc hiện không nhận đặt sân';
@@ -859,12 +865,6 @@ class PitchController extends Controller
                 }
             }
         }
-
-        $bookingDate = $data['booking_date'] ?? '';
-        $startTime   = trim($data['start_time'] ?? '') . ':00';
-        $endTime     = trim($data['end_time']   ?? '') . ':00';
-        if (strlen($startTime) === 5) $startTime .= ':00';
-        if (strlen($endTime)   === 5) $endTime   .= ':00';
 
         $occurrenceDates = [];
         $bookingStartDate = '';

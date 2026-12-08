@@ -225,14 +225,7 @@
                 <button type="submit" class="btn btn-success">Tra cứu thông tin QR</button>
             </div>
         </form>
- thanh
-        <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
-
-
         <div class="alert d-none mt-2" id="qrScannerMessage" role="alert" aria-live="assertive"></div>
-
-        <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
-
     </div>
 </div>
 
@@ -386,19 +379,10 @@
     }
 
     function extractToken(rawText) {
-
-        const text = String(rawText || '').trim();
-        return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
-
-
         const value = String(rawText || '').trim();
         const prefixedToken = value.match(/^BALL247-CHECKIN:([a-fA-F0-9]{64})$/);
         if (prefixedToken) return prefixedToken[1].toLowerCase();
         return /^[a-fA-F0-9]{64}$/.test(value) ? value.toLowerCase() : '';
-
-        const text = String(rawText || '').trim();
-        return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
-
     }
 
     input.addEventListener('invalid', function () {
@@ -428,31 +412,14 @@
         if (submitted) return;
         const token = extractToken(rawText);
         if (!token) {
-
-            message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
-
-
             submitted = true;
             showMessage('QR này không phải mã check-in Ball247. Hãy quét mã trong mục Lịch sử đặt sân của khách.', 'danger');
             stopScanner();
-
-            message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
-
-
             return;
         }
         submitted = true;
         input.value = token;
-
-        input.setCustomValidity('');
-        message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
-
-
         showMessage('Đã quét mã. Đang gửi yêu cầu check-in…', 'success');
-
-        input.setCustomValidity('');
-        message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
-
         stopScanner();
         form.requestSubmit();
   }

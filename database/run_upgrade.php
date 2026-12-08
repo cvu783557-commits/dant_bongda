@@ -523,20 +523,31 @@ try {
         }
 
         $primaryKeyClause = '';
-        if ($customerIdColumn['Key'] === '') {
+        $primaryIndex = (int)$pdo->query(
+            "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'customers'
+               AND CONSTRAINT_NAME = 'PRIMARY'"
+        )->fetchColumn();
+
+        if ($primaryIndex > 0) {
+            $primaryKeyClause = '';
+        } elseif ($customerIdColumn['Key'] === '') {
             $invalidIds = (int)$pdo->query(
                 "SELECT COUNT(*) FROM customers WHERE id IS NULL"
             )->fetchColumn();
             $duplicateIds = (int)$pdo->query(
                 "SELECT COUNT(*) FROM (SELECT id FROM customers GROUP BY id HAVING COUNT(*) > 1) duplicate_ids"
             )->fetchColumn();
-            if ($invalidIds > 0 || $duplicateIds > 0) {
+            if ($invalidIds > 0) {
                 throw new RuntimeException(
-                    "Không thể tự sửa customers.id vì có ID rỗng hoặc trùng; dữ liệu được giữ nguyên."
+                    "Không thể tự sửa customers.id vì có ID rỗng; dữ liệu được giữ nguyên."
                 );
             }
-            $primaryKeyClause = ', ADD PRIMARY KEY (id)';
-        } elseif ($customerIdColumn['Key'] !== 'PRI' && $customerIdColumn['Key'] !== 'UNI') {
+            $primaryKeyClause = $duplicateIds > 0
+                ? ', ADD INDEX idx_customers_id_auto_increment (id)'
+                : ', ADD PRIMARY KEY (id)';
+        } elseif (!in_array($customerIdColumn['Key'], ['PRI', 'UNI', 'MUL'], true)) {
             throw new RuntimeException(
                 "customers.id đang có index không tương thích ({$customerIdColumn['Key']}); cần kiểm tra cấu trúc thủ công."
             );
