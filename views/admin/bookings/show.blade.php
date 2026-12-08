@@ -271,10 +271,17 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
                     <span class="fw-semibold"><?php echo formatMoney($pitchTotal); ?></span>
                 </div>
                 <?php if ($bookingServicesTotal > 0): ?>
-                    <div class="d-flex justify-content-between py-2 border-bottom">
-                        <span class="text-muted">Dịch vụ đi kèm</span>
-                        <span class="fw-semibold"><?php echo formatMoney($bookingServicesTotal); ?></span>
-                    </div>
+                    <?php foreach ($bookingServices as $item): ?>
+                        <div class="d-flex justify-content-between py-2 border-bottom">
+                            <span class="text-muted">
+                                <?php echo e($item['service_name'] ?? 'Dịch vụ'); ?>
+                                <?php if ((int)$item['quantity'] > 1): ?>
+                                    ×<?php echo (int)$item['quantity']; ?>
+                                <?php endif; ?>
+                            </span>
+                            <span class="fw-semibold"><?php echo formatMoney($item['subtotal']); ?></span>
+                        </div>
+                    <?php endforeach; ?>
                 <?php endif; ?>
                 <div class="d-flex justify-content-between py-2 border-bottom">
                     <span class="fw-semibold">Tổng tiền<?php echo $seriesSummary ? ' (cả gói)' : ''; ?></span>
