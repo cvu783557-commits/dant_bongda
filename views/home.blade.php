@@ -59,8 +59,9 @@
 <section class="hero">
     <div class="container text-center">
         <h1 class="display-5 fw-bold mb-3">Đặt sân bóng nhanh chóng</h1>
-        <p class="lead mb-4 opacity-90">Chọn sân 5 hoặc 7 người — Xem lịch trống trực tuyến — Đặt chỗ chỉ trong 1 phút</p>
+        <p class="lead mb-4 opacity-90">Chọn sân bóng phù hợp — Xem lịch trống trực tuyến — Đặt chỗ chỉ trong 1 phút</p>
         <a href="#pitches" class="btn btn-warning btn-lg px-5 fw-semibold">Đặt sân ngay</a>
+        <a href="<?php echo route('pitches/book-11'); ?>" class="btn btn-outline-light btn-lg px-4 fw-semibold ms-2">Đặt sân 11</a>
     </div>
 </section>
 
@@ -105,6 +106,7 @@
                         <option value="5" <?php echo $filters['type'] === '5' ? 'selected' : ''; ?>>Sân 5 người</option>
                         <option value="7" <?php echo $filters['type'] === '7' ? 'selected' : ''; ?>>Sân 7 người</option>
                         <option value="11" <?php echo $filters['type'] === '11' ? 'selected' : ''; ?>>Sân 11 người</option>
+                        <option value="merged" <?php echo $filters['type'] === 'merged' ? 'selected' : ''; ?>>Sân ghép</option>
                     </select>
                 </div>
                 <div class="col-sm-6 col-lg-2">
@@ -154,7 +156,7 @@
                         <div class="card-body d-flex flex-column p-4">
                             <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                                 <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                    Sân <?php echo (int)$p['type']; ?> người
+                                    <?php echo !empty($p['is_merged']) ? 'Sân ghép · ' : 'Sân '; ?><?php echo (int)$p['type']; ?> người
                                 </span>
                                 <span class="badge border <?php echo $availabilityClass; ?>"><?php echo e($availabilityLabel); ?></span>
                             </div>

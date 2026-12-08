@@ -10,6 +10,7 @@
             <ul class="navbar-nav">
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'home' ? 'active' : ''; ?>" href="<?php echo route('/'); ?>">Trang chủ</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'pitches' ? 'active' : ''; ?>" href="<?php echo route('/'); ?>#pitches">Danh sách sân</a></li>
+                <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'pitch11' ? 'active' : ''; ?>" href="<?php echo route('pitches/book-11'); ?>">Đặt sân 11</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'schedule' ? 'active' : ''; ?>" href="<?php echo route('schedule'); ?>">Xem lịch sân</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'my-bookings' ? 'active' : ''; ?>" href="<?php echo route('my-bookings'); ?>">Lịch sử đặt sân</a></li>
                 <li class="nav-item"><a class="nav-link <?php echo ($activeNav ?? '') === 'services' ? 'active' : ''; ?>" href="<?php echo route('services'); ?>">Dịch vụ</a></li>
@@ -22,7 +23,15 @@
                     </li>
                 <?php endif; ?>
                 <?php if (!empty($currentUser)): ?>
-                    <li class="nav-item"><span class="nav-link">Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span></li>
+                    <li class="nav-item">
+                        <?php if (($currentUser['role'] ?? '') === 'USER'): ?>
+                            <a class="nav-link" href="<?php echo route('my-account'); ?>">
+                                Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)
+                            </a>
+                        <?php else: ?>
+                            <span class="nav-link">Xin chào, <?php echo e($currentUser['full_name']); ?> (<?php echo e($currentUser['role']); ?>)</span>
+                        <?php endif; ?>
+                    </li>
                     <?php if (($currentUser['role'] ?? '') === 'ADMIN'): ?>
                         <li class="nav-item"><a class="nav-link" href="<?php echo route('admin/bookings'); ?>">Quản trị</a></li>
                     <?php endif; ?>

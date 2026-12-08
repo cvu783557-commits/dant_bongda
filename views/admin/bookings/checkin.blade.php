@@ -170,8 +170,8 @@
 <?php if ($error): ?><div class="alert alert-danger" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 
 <div class="alert alert-info checkin-info">
-    Check-in chỉ áp dụng cho đơn đã xác nhận trong ngày hôm nay và mở từ <strong>20 phút trước giờ bắt đầu</strong>.
-    Check-in sớm hơn 20 phút sẽ không được phép. Khi check-in thành công, trạng thái đơn chuyển sang
+    Có thể quét QR của đơn ngày khác để xem thông tin, nhưng chỉ check-in được vào đúng ngày đặt sân.
+    Check-in mở từ <strong>20 phút trước giờ bắt đầu</strong>; quét sớm hơn sẽ bị từ chối. Khi check-in thành công, trạng thái đơn chuyển sang
     <strong>Đang sử dụng</strong>.
 </div>
 
@@ -225,7 +225,14 @@
                 <button type="submit" class="btn btn-success">Tra cứu thông tin QR</button>
             </div>
         </form>
+ thanh
         <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
+
+
+        <div class="alert d-none mt-2" id="qrScannerMessage" role="alert" aria-live="assertive"></div>
+
+        <div class="small text-muted mt-2" id="qrScannerMessage" role="status" aria-live="polite"></div>
+
     </div>
 </div>
 
@@ -366,15 +373,32 @@
     const message = document.getElementById('qrScannerMessage');
     let qrScanner = null;
     let submitted = false;
+    let scanHintTimer = null;
 
     function setRunning(isRunning) {
         stopButton.classList.toggle('d-none', !isRunning);
         startButton.classList.toggle('d-none', isRunning);
     }
 
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = 'alert alert-' + type + ' mt-2';
+    }
+
     function extractToken(rawText) {
+
         const text = String(rawText || '').trim();
         return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
+
+
+        const value = String(rawText || '').trim();
+        const prefixedToken = value.match(/^BALL247-CHECKIN:([a-fA-F0-9]{64})$/);
+        if (prefixedToken) return prefixedToken[1].toLowerCase();
+        return /^[a-fA-F0-9]{64}$/.test(value) ? value.toLowerCase() : '';
+
+        const text = String(rawText || '').trim();
+        return /^[a-fA-F0-9]{64}$/.test(text) ? text.toLowerCase() : '';
+
     }
 
     input.addEventListener('invalid', function () {
@@ -385,6 +409,10 @@
     });
 
     async function stopScanner() {
+        if (scanHintTimer) {
+            window.clearTimeout(scanHintTimer);
+            scanHintTimer = null;
+        }
         if (qrScanner) {
             try {
                 if (qrScanner.isScanning) await qrScanner.stop();
@@ -400,20 +428,38 @@
         if (submitted) return;
         const token = extractToken(rawText);
         if (!token) {
+
             message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
+
+
+            submitted = true;
+            showMessage('QR này không phải mã check-in Ball247. Hãy quét mã trong mục Lịch sử đặt sân của khách.', 'danger');
+            stopScanner();
+
+            message.textContent = 'QR không đúng hoặc không hợp lệ. Hãy quét lại mã QR trên đơn đặt sân.';
+
+
             return;
         }
         submitted = true;
         input.value = token;
+
         input.setCustomValidity('');
         message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
+
+
+        showMessage('Đã quét mã. Đang gửi yêu cầu check-in…', 'success');
+
+        input.setCustomValidity('');
+        message.textContent = 'Đã quét mã. Đang tra cứu thông tin khách hàng…';
+
         stopScanner();
         form.requestSubmit();
-    }
+  }
 
     async function startWithCamera(cameraId) {
         if (!window.Html5Qrcode) {
-            message.textContent = 'Không tải được thư viện quét QR. Kiểm tra kết nối mạng rồi thử lại.';
+            showMessage('Không tải được thư viện quét QR. Kiểm tra kết nối mạng rồi thử lại.', 'danger');
             return;
         }
 
@@ -422,7 +468,7 @@
         qrScanner = new Html5Qrcode('qrScannerReader');
         reader.classList.remove('d-none');
         setRunning(true);
-        message.textContent = 'Đưa mã QR vào khung hình camera.';
+        showMessage('Đưa mã QR vào khung hình camera.', 'info');
 
         const cameraConfig = cameraId
             ? { deviceId: { exact: cameraId } }
@@ -431,21 +477,26 @@
         try {
             await qrScanner.start(
                 cameraConfig,
-                { fps: 10, qrbox: { width: 280, height: 280 }, aspectRatio: 1.0 },
+                { fps: 12, aspectRatio: 1.0 },
                 onQrSuccess,
                 function () {}
             );
+            scanHintTimer = window.setTimeout(function () {
+                if (!submitted && qrScanner && qrScanner.isScanning) {
+                    showMessage('Chưa nhận diện được mã QR. Hãy đưa mã vào giữa khung hình, giữ máy ổn định và bảo đảm đủ sáng.', 'warning');
+                }
+            }, 8000);
         } catch (error) {
             await stopScanner();
-            message.textContent = window.isSecureContext
+            showMessage(window.isSecureContext
                 ? 'Không thể bật camera. Hãy cấp quyền truy cập camera và chọn đúng camera.'
-                : 'Camera chỉ hoạt động trên HTTPS hoặc localhost. Hãy truy cập bằng HTTPS/localhost.';
+                : 'Camera chỉ hoạt động trên HTTPS hoặc localhost. Hãy truy cập bằng HTTPS/localhost.', 'danger');
         }
     }
 
     startButton.addEventListener('click', async function () {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            message.textContent = 'Trình duyệt không hỗ trợ truy cập camera. Hãy mở trang bằng HTTPS, dùng Chrome/Safari mới nhất hoặc quét ảnh QR.';
+            showMessage('Trình duyệt không hỗ trợ truy cập camera. Hãy mở trang bằng HTTPS, dùng Chrome/Safari mới nhất hoặc quét ảnh QR.', 'danger');
             return;
         }
 
@@ -454,7 +505,7 @@
             permissionStream.getTracks().forEach(function (track) { track.stop(); });
             const devices = await Html5Qrcode.getCameras();
             if (!devices || !devices.length) {
-                message.textContent = 'Không tìm thấy camera trên thiết bị này.';
+                showMessage('Không tìm thấy camera trên thiết bị này.', 'danger');
                 return;
             }
 
@@ -474,7 +525,7 @@
             await startWithCamera(cameraPicker.value);
         } catch (error) {
             await stopScanner();
-            message.textContent = 'Không thể truy cập camera. Hãy cấp quyền trong trình duyệt, bấm “Chọn ảnh QR”, hoặc nhập mã thủ công.';
+            showMessage('Không thể truy cập camera. Hãy cấp quyền trong trình duyệt, bấm “Chọn ảnh QR”, hoặc nhập mã thủ công.', 'danger');
         }
     });
 
@@ -485,7 +536,7 @@
     imageInput.addEventListener('change', async function () {
         if (!imageInput.files || !imageInput.files[0]) return;
         if (!window.Html5Qrcode) {
-            message.textContent = 'Không tải được thư viện quét QR.';
+            showMessage('Không tải được thư viện quét QR.', 'danger');
             return;
         }
 
@@ -494,7 +545,7 @@
             const result = await scanner.scanFile(imageInput.files[0], true);
             onQrSuccess(result);
         } catch (error) {
-            message.textContent = 'Không tìm thấy mã QR trong ảnh. Hãy chọn ảnh rõ hơn.';
+            showMessage('Không đọc được QR trong ảnh. Hãy chọn ảnh rõ hơn hoặc quét lại bằng camera.', 'danger');
         } finally {
             try { scanner.clear(); } catch (error) {}
         }

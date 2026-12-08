@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Controller;
 use App\Models\Pitch;
+use App\Models\PitchMerge;
 use App\Models\Booking;
 use App\Models\BookingService;
 use App\Models\Customer;
@@ -35,6 +36,7 @@ class PitchController extends Controller
     ];
 
     protected $pitch;
+    protected $pitchMerge;
     protected $booking;
     protected $bookingService;
     protected $pitchLock;
@@ -51,6 +53,7 @@ class PitchController extends Controller
     public function __construct()
     {
         $this->pitch     = new Pitch();
+        $this->pitchMerge = new PitchMerge();
         $this->booking   = new Booking();
         $this->bookingService = new BookingService();
         $this->pitchLock = new PitchLock();
@@ -101,7 +104,7 @@ class PitchController extends Controller
         }
 
         $type = $_GET['type'] ?? '';
-        if (!is_string($type) || !in_array($type, ['', '5', '7', '11'], true)) {
+        if (!is_string($type) || !in_array($type, ['', '5', '7', '11', 'merged'], true)) {
             $type = '';
         }
 
@@ -119,7 +122,16 @@ class PitchController extends Controller
         $availableOnly = ($_GET['availability'] ?? '') === 'available';
         $startTime = $time . ':00';
         $endTime = date('H:i:s', strtotime($startTime . ' +1 hour'));
-        $pitches = $this->pitch->getPublicListings($date, $startTime, $endTime, $type, false, $district);
+        $currentUser = $this->user->getActiveUser();
+        $pitches = $this->pitch->getPublicListings(
+            $date,
+            $startTime,
+            $endTime,
+            $type,
+            false,
+            $district,
+            (int)($currentUser['id'] ?? 0)
+        );
         foreach ($pitches as &$pitch) {
             $pitch['code'] = 'S' . str_pad((string)$pitch['id'], 3, '0', STR_PAD_LEFT);
             $fieldCount = max(1, (int)($pitch['field_count'] ?? 1));
@@ -271,6 +283,9 @@ class PitchController extends Controller
             + ((int)date('i', $earliestStartTimestamp) * 60);
         $pitches = [];
         foreach ($this->pitch->all('active') as $pitch) {
+            if (!empty($pitch['is_merged'])) {
+                continue;
+            }
             $start = ((int)substr($pitch['opening_time'] ?? '06:00:00', 0, 2) * 3600)
                 + ((int)substr($pitch['opening_time'] ?? '06:00:00', 3, 2) * 60);
             $baseSlots = $this->publicTimeSlots(
@@ -408,7 +423,9 @@ class PitchController extends Controller
                 echo json_encode([
                     'ok' => false,
                     'locked' => true,
-                    'message' => 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.',
+                    'message' => !empty($overlap['merge_unavailable'])
+                        ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                        : 'Bạn có thể chọn khung giờ khác hoặc chuyển sang đặt sân theo ngày.',
                     'lock' => $lock,
                     'conflict_date' => $occurrenceDate,
                 ], JSON_UNESCAPED_UNICODE);
@@ -462,6 +479,25 @@ class PitchController extends Controller
 
         $openingTime = $pitch['opening_time'] ?? '06:00:00';
         $closingTime = $pitch['closing_time'] ?? '23:00:00';
+        $merge = null;
+        if (!empty($pitch['is_merged'])) {
+            $currentUser = $this->user->getActiveUser();
+            $merge = isset($_GET['date'])
+                ? $this->pitchMerge->findActiveByPitchAndDate((int)$id, $date)
+                : $this->pitchMerge->findActiveByPitch((int)$id);
+            if (!$merge) {
+                redirect404();
+                return;
+            }
+            if (!empty($merge['reserved_for_user_id'])
+                && (int)$merge['reserved_for_user_id'] !== (int)($currentUser['id'] ?? 0)) {
+                redirect404();
+                return;
+            }
+            $date = $merge['merge_date'];
+            $openingTime = $merge['start_time'];
+            $closingTime = $merge['end_time'];
+        }
         $hourSlots = $this->publicTimeSlots($openingTime, $closingTime, (int)$id);
         $bookings  = $this->booking->getByPitchAndDate($id, $date, false, $courtNumber);
         $locks = $this->pitchLock->getByPitchAndDate($id, $date, $courtNumber);
@@ -523,7 +559,9 @@ class PitchController extends Controller
         $timePrices = $this->timeSlot->forPitch((int)$id);
         if (!$timePrices) {
             $timePrices = [];
-            for ($hour = 6; $hour < 23; $hour++) {
+            $firstHour = !empty($pitch['is_merged']) ? (int)substr($openingTime, 0, 2) : 6;
+            $lastHour = !empty($pitch['is_merged']) ? (int)substr($closingTime, 0, 2) : 23;
+            for ($hour = $firstHour; $hour < $lastHour; $hour++) {
                 $start = sprintf('%02d:00', $hour);
                 $end = sprintf('%02d:00', $hour + 1);
                 $timePrices[] = [
@@ -538,6 +576,7 @@ class PitchController extends Controller
         $currentUser = $this->user->getActiveUser();
         return view('pitches.show', [
             'pitch'         => $pitch,
+            'merge'         => $merge,
             'ratings'       => $this->pitchRating->forPitch((int)$id),
             'ratingSummary' => $this->pitchRating->summaryForPitch((int)$id),
             'services'      => $this->service->getActive(),
@@ -730,6 +769,31 @@ class PitchController extends Controller
             $errors['pitch_id'] = 'Sân không tồn tại hoặc hiện không nhận đặt sân';
         } elseif ((int)$data['court_number'] > max(1, (int)($pitch['field_count'] ?? 1))) {
             $errors['court_number'] = 'Sân con được chọn không tồn tại tại địa điểm này.';
+        }
+        if ($pitch && !empty($pitch['is_merged']) && $isMonthly) {
+            $errors['booking_mode'] = 'Sân ghép chỉ nhận đặt một lần trong ngày đã ghép.';
+        }
+        if ($pitch && !empty($pitch['is_merged']) && !$isMonthly
+            && is_string($bookingDate) && $bookingDate !== '') {
+            $merge = $this->pitchMerge->findActiveByPitchAndDate((int)$pitch['id'], (string)$bookingDate);
+            if (!$merge) {
+                $errors['pitch_id'] = 'Lịch ghép sân không còn hiệu lực.';
+            } elseif (!empty($merge['reserved_for_user_id'])) {
+                if ((int)$merge['reserved_for_user_id'] !== (int)$currentUser['id']) {
+                    $errors['pitch_id'] = 'Sân ghép này đã được dành riêng cho khách hàng khác.';
+                } elseif (
+                    $merge['merge_date'] < date('Y-m-d')
+                    || ($merge['merge_date'] === date('Y-m-d') && $merge['start_time'] <= date('H:i:s'))
+                ) {
+                    $errors['booking_date'] = 'Khung giờ yêu cầu đã bắt đầu hoặc đã qua.';
+                } elseif (
+                    (string)$bookingDate !== (string)$merge['merge_date']
+                    || substr($startTime, 0, 5) !== substr($merge['start_time'], 0, 5)
+                    || substr($endTime, 0, 5) !== substr($merge['end_time'], 0, 5)
+                ) {
+                    $errors['start_time'] = 'Yêu cầu ghép sân này chỉ nhận đặt đúng ngày và khung giờ đã đăng ký.';
+                }
+            }
         }
         $courtNumber = max(1, (int)$data['court_number']);
 
@@ -1833,6 +1897,21 @@ class PitchController extends Controller
             'cancellationRequests' => $this->cancellationRequest->forCustomer((int)$currentUser['id']),
             'success' => getFlash('success'),
             'error' => getFlash('error'),
+            'currentUser' => $currentUser,
+            'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
+        ]);
+    }
+
+    public function myAccount()
+    {
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để xem thông tin tài khoản.');
+            redirect('login');
+            return;
+        }
+
+        return view('account.profile', [
             'currentUser' => $currentUser,
             'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
         ]);
