@@ -565,8 +565,8 @@ class Booking extends Model
         }
 
         return $this->connection->executeQuery(
-            $this->buildBaseQuery() . " AND b.checkin_token = ? AND b.booking_date = ? LIMIT 1",
-            [$token, $today]
+            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
+            [$token]
         )->fetchAssociative() ?: null;
     }
 
@@ -610,6 +610,27 @@ class Booking extends Model
      */
     public function checkOverlap($pitchId, $date, $startTime, $endTime, $excludeId = null, $courtNumber = 1)
     {
+        $isMerged = $this->connection->executeQuery(
+            'SELECT is_merged FROM pitches WHERE id = ?',
+            [(int)$pitchId]
+        )->fetchOne();
+        if ((int)$isMerged === 1) {
+            $mergeWindow = $this->connection->executeQuery(
+                "SELECT 1 FROM pitch_merges
+                 WHERE merged_pitch_id = ? AND merge_date = ? AND status = 'active'
+                   AND start_time <= ? AND end_time >= ?
+                 LIMIT 1",
+                [(int)$pitchId, $date, $startTime, $endTime]
+            )->fetchOne();
+            if ($mergeWindow === false) {
+                return [
+                    'merge_unavailable' => true,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                ];
+            }
+        }
+
         $sql = "SELECT b.*, c.name AS customer_name, c.phone AS customer_phone
                 FROM {$this->table} b
                 LEFT JOIN customers c ON c.id = b.customer_id
@@ -748,7 +769,9 @@ class Booking extends Model
                 $this->connection->rollBack();
                 return [
                     'success' => false,
-                    'error'   => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                    'error'   => !empty($overlap['merge_unavailable'])
+                        ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                        : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                     'overlap' => $overlap,
                 ];
             }
@@ -1260,7 +1283,9 @@ class Booking extends Model
                     $this->connection->rollBack();
                     return [
                         'success' => false,
-                        'error'   => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                        'error'   => !empty($overlap['merge_unavailable'])
+                            ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                            : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                     ];
                 }
 
@@ -1296,6 +1321,9 @@ class Booking extends Model
             if (array_key_exists('cancellation_reason', $data)) {
                 $sqlParts[] = "cancellation_reason = ?";
                 $params[] = trim($data['cancellation_reason']) ?: null;
+            }
+            if ($timeOrPitchChanged) {
+                $sqlParts[] = "checkin_token = NULL";
             }
             $sqlParts[] = "updated_at = NOW()";
 
@@ -1770,8 +1798,16 @@ class Booking extends Model
             return ['success' => false, 'error' => $valid['message']];
         }
 
-        $sql = "UPDATE {$this->table} SET status = ?, updated_at = NOW() WHERE id = ?";
-        $this->connection->executeStatement($sql, [$newStatus, (int)$id]);
+        $checkInToken = $newStatus === self::STATUS_CONFIRMED
+            && $booking['booking_date'] >= date('Y-m-d')
+            ? (!empty($booking['checkin_token'])
+                ? (string)$booking['checkin_token']
+                : bin2hex(random_bytes(32)))
+            : null;
+        $sql = "UPDATE {$this->table}
+                SET status = ?, checkin_token = ?, updated_at = NOW()
+                WHERE id = ?";
+        $this->connection->executeStatement($sql, [$newStatus, $checkInToken, (int)$id]);
         return ['success' => true];
     }
 

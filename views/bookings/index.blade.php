@@ -291,10 +291,10 @@ document.querySelectorAll('.booking-checkin-qr').forEach(function (element) {
         return;
     }
     new QRCode(element, {
-        text: element.dataset.checkinToken,
-        width: 180,
-        height: 180,
-        correctLevel: QRCode.CorrectLevel.M
+        text: 'BALL247-CHECKIN:' + element.dataset.checkinToken,
+        width: 256,
+        height: 256,
+        correctLevel: QRCode.CorrectLevel.H
     });
 });
 </script>

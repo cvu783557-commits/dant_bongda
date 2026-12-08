@@ -742,6 +742,9 @@ try {
     }
 
     require __DIR__ . '/run_pitch_courts_migration.php';
+    require __DIR__ . '/run_remove_pitch_locations_migration.php';
+    require __DIR__ . '/run_pitch_merges_migration.php';
+    require __DIR__ . '/run_pitch_merge_requests_migration.php';
     require __DIR__ . '/seed_hanoi_pitches.php';
 
     $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");

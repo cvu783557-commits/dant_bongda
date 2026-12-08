@@ -12,6 +12,7 @@ use App\Models\Customer;
 use App\Models\CancellationRequest;
 use App\Models\Notification;
 use App\Models\Pitch;
+use App\Models\PitchMerge;
 use App\Models\PitchLock;
 use App\Models\TimeSlot;
 use App\Models\User;
@@ -717,7 +718,7 @@ class BookingController extends Controller
 
         $token = $_POST['checkin_token'] ?? '';
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/i', $token)) {
-            setFlash('error', 'Mã QR check-in không hợp lệ.');
+            setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
             redirect('admin/check-in');
             return;
         }
@@ -725,7 +726,11 @@ class BookingController extends Controller
         $token = strtolower($token);
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
-            setFlash('error', 'Mã QR đã hết hạn hoặc không tìm thấy đơn đặt sân trong ngày hôm nay.');
+<<<<<<< HEAD
+            setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
+=======
+            setFlash('error', 'Mã QR không đúng, đã hết hạn hoặc không thuộc đơn đặt sân hôm nay.');
+>>>>>>> origin/main
             redirect('admin/check-in');
             return;
         }
@@ -809,8 +814,18 @@ class BookingController extends Controller
 
     private function getCheckInWindowMessage(array $booking): string
     {
-        if ($booking['booking_date'] !== date('Y-m-d')) {
-            return 'Chỉ check-in được đơn đặt sân trong ngày hôm nay.';
+        $today = date('Y-m-d');
+        if ($booking['booking_date'] > $today) {
+            $start = strtotime($booking['booking_date'] . ' ' . $booking['start_time']);
+            $bookingDayStart = strtotime($booking['booking_date'] . ' 00:00:00');
+            $openAt = max($bookingDayStart, $start - 20 * 60);
+            return 'Đơn đặt sân ngày ' . date('d/m/Y', strtotime($booking['booking_date']))
+                . '. Chỉ được check-in từ ' . date('H:i d/m/Y', $openAt)
+                . ' (20 phút trước giờ bắt đầu).';
+        }
+        if ($booking['booking_date'] < $today) {
+            return 'Đơn đặt sân ngày ' . date('d/m/Y', strtotime($booking['booking_date']))
+                . ' đã qua; không thể check-in.';
         }
 
         $now = time();
@@ -834,7 +849,7 @@ class BookingController extends Controller
     {
         $bookingId = (int)$booking['id'];
         if ($booking['booking_date'] !== date('Y-m-d')) {
-            setFlash('error', 'Chỉ check-in được đơn đặt sân trong ngày hôm nay.');
+            setFlash('error', $this->getCheckInWindowMessage($booking));
             return;
         }
         if ($booking['status'] !== Booking::STATUS_CONFIRMED) {
@@ -881,7 +896,19 @@ class BookingController extends Controller
         $today     = date('Y-m-d');
         if ($date < $today && empty($_GET['date'])) $date = $today;
 
-        $pitches   = $this->pitch->all('active');
+        $pitches = [];
+        $pitchMerge = new PitchMerge();
+        foreach ($this->pitch->all('active') as $pitch) {
+            if (!empty($pitch['is_merged'])) {
+                $merge = $pitchMerge->findActiveByPitchAndDate((int)$pitch['id'], $date);
+                if (!$merge) {
+                    continue;
+                }
+                $pitch['opening_time'] = $merge['start_time'];
+                $pitch['closing_time'] = $merge['end_time'];
+            }
+            $pitches[] = $pitch;
+        }
         $slots     = $this->timeSlot->all();
 
         $pitchMap  = [];
@@ -1466,7 +1493,9 @@ class BookingController extends Controller
             echo json_encode([
                 'ok' => false,
                 'overlap' => true,
-                'message' => 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
+                'message' => !empty($overlap['merge_unavailable'])
+                    ? 'Sân ghép chỉ đặt được trong ngày và khung giờ đã đăng ký.'
+                    : 'Trùng lịch với đơn #' . $overlap['id'] . ' (Khách ' . ($overlap['customer_name'] ?? '') . ' ' . substr($overlap['start_time'],0,5) . '-' . substr($overlap['end_time'],0,5) . ')',
                 'booking' => $overlap,
             ], JSON_UNESCAPED_UNICODE);
         } else {
@@ -1694,6 +1723,11 @@ class BookingController extends Controller
 
         $lock = $this->pitchLock->find((int)$id);
         if (!$lock) { redirect404(); return; }
+        if (!empty($lock['pitch_merge_id'])) {
+            setFlash('error', 'Khung giờ này thuộc lịch ghép sân. Hãy hủy lịch trong mục Quản lý ghép sân.');
+            redirect('admin/pitch-merges');
+            return;
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->pitchLock->delete((int)$id);
