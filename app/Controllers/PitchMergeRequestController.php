@@ -91,10 +91,10 @@ class PitchMergeRequestController extends Controller
             return;
         }
         if (!is_string($data['start_time']) || !is_string($data['end_time'])
-            || !preg_match('/^(?:0[6-9]|1\d|2[0-2]):00$/', $data['start_time'])
-            || !preg_match('/^(?:0[7-9]|1\d|2[0-3]):00$/', $data['end_time'])
+            || !preg_match('/^(?:0\d|1\d|2[0-2]):00$/', $data['start_time'])
+            || !preg_match('/^(?:0\d|1\d|2[0-3]):00$/', $data['end_time'])
             || $data['end_time'] <= $data['start_time']) {
-            setFlash('error', 'Chọn khung giờ nguyên tiếng hợp lệ từ 06:00 đến 23:00.');
+            setFlash('error', 'Chọn khung giờ nguyên tiếng hợp lệ từ 00:00 đến 23:00.');
             redirect('pitches/book-11');
             return;
         }

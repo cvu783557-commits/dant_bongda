@@ -29,15 +29,17 @@ if (!function_exists('base_url')) {
         $httpHost = $_SERVER['HTTP_HOST'] ?? null;
 
         if ($httpHost) {
-            $basePath = $envBase ? parse_url($envBase, PHP_URL_PATH) : '';
-            if (!is_string($basePath) || trim($basePath, '/') === '') {
-                $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-                $detectedPath = dirname($scriptName);
-                $basePath = $detectedPath === '.' || $detectedPath === '/'
-                    ? ''
-                    : '/' . trim($detectedPath, '/');
-            } else {
-                $basePath = '/' . trim($basePath, '/');
+            $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+            $detectedPath = dirname($scriptName);
+            $basePath = $detectedPath === '.' || $detectedPath === '/'
+                ? ''
+                : '/' . trim($detectedPath, '/');
+
+            if ($basePath === '' && $envBase) {
+                $envPath = parse_url($envBase, PHP_URL_PATH);
+                if (is_string($envPath) && trim($envPath, '/') !== '') {
+                    $basePath = '/' . trim($envPath, '/');
+                }
             }
             $basePath = $basePath === '/' ? '' : $basePath;
 
@@ -58,7 +60,9 @@ if (!function_exists('base_url')) {
 if (!function_exists('redirect')) {
     function redirect($path)
     {
-        header('Location: ' . rtrim(base_url(), '/') . '/' . ltrim($path, '/'));
+        $target = rtrim(str_replace('\\', '/', base_url()), '/');
+        $target .= '/' . ltrim(str_replace('\\', '/', $path), '/');
+        header('Location: ' . $target);
         exit;
     }
 }
@@ -95,7 +99,8 @@ if (!function_exists('debug')) {
 if (!function_exists('route')) {
     function route($path)
     {
-        return rtrim(base_url(), '/') . '/' . ltrim($path, '/');
+        $target = rtrim(str_replace('\\', '/', base_url()), '/');
+        return $target . '/' . ltrim(str_replace('\\', '/', $path), '/');
     }
 }
 
