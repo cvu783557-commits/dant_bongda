@@ -489,6 +489,10 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
     form.addEventListener('submit', function (event) {
         if (!validateAmount()) {
             event.preventDefault();
+            return;
+        }
+        if (!window.confirm('Đã thu đủ dịch vụ chưa?')) {
+            event.preventDefault();
         }
     });
     amountInput.addEventListener('input', function () {
@@ -501,7 +505,7 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
             var remaining = parseInt(amountInput.getAttribute('data-remaining') || '0', 10);
             amountInput.value = String(remaining);
             methodSelect.value = 'cash';
-            if (validateAmount()) {
+            if (validateAmount() && window.confirm('Đã thu đủ dịch vụ chưa?')) {
                 form.submit();
             }
         });
