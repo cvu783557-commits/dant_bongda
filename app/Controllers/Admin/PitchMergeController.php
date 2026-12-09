@@ -37,6 +37,23 @@ class PitchMergeController extends Controller
 
     public function index()
     {
+        $eligiblePitches = $this->pitchMerge->eligiblePitches();
+        $pitches = [];
+        for ($i = 0; $i < count($eligiblePitches) && count($pitches) < 2; $i++) {
+            $firstPitch = $eligiblePitches[$i];
+            if ((int)$firstPitch['type'] !== 7 || trim((string)$firstPitch['address']) === '') {
+                continue;
+            }
+            for ($j = $i + 1; $j < count($eligiblePitches); $j++) {
+                $secondPitch = $eligiblePitches[$j];
+                if ((int)$secondPitch['type'] === 7
+                    && trim((string)$secondPitch['address']) === trim((string)$firstPitch['address'])) {
+                    $pitches = [$firstPitch, $secondPitch];
+                    break 2;
+                }
+            }
+        }
+
         $requests = $this->pitchMergeRequest->allForAdmin();
         foreach ($requests as &$request) {
             if ($request['status'] === 'pending') {
@@ -51,7 +68,7 @@ class PitchMergeController extends Controller
 
         return view('admin.pitches.merges', [
             'merges' => $this->pitchMerge->all(),
-            'pitches' => $this->pitchMerge->eligiblePitches(),
+            'pitches' => $pitches,
             'requests' => $requests,
             'success' => getFlash('success'),
             'error' => getFlash('error'),
