@@ -1114,7 +1114,11 @@ class Booking extends Model
                     WHERE series_id IS NOT NULL
                     GROUP BY series_id
                 ) b ON b.series_id = s.id
-                LEFT JOIN customers c ON c.id = s.customer_id
+                LEFT JOIN (
+                    SELECT id, MAX(name) AS name, MAX(phone) AS phone
+                    FROM customers
+                    GROUP BY id
+                ) c ON c.id = s.customer_id
                 LEFT JOIN pitches p ON p.id = s.pitch_id";
         if ($where) {
             $sql .= ' WHERE ' . implode(' AND ', $where);
