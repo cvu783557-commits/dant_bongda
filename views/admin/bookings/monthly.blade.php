@@ -56,7 +56,7 @@ $resetUrl = route('admin/monthly-bookings');
                             <th>Tháng / thời gian</th>
                             <th>Lịch định kỳ</th>
                             <th class="text-end">Tổng tiền</th>
-                            <th class="text-end">Thao tác</th>
+                            <th class="text-center">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
