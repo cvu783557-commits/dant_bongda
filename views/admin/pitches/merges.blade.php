@@ -21,19 +21,20 @@
         <h5 class="fw-bold mb-0">Tạo lịch ghép mới</h5>
     </div>
     <div class="card-body">
-        <?php if (count($pitches) < 2): ?>
-            <div class="alert alert-info mb-0">Cần ít nhất hai sân đang hoạt động, cùng địa chỉ và mỗi sân có một mặt sân để tạo lịch ghép.</div>
+        <?php if (count($pitches) !== 2): ?>
+            <div class="alert alert-info mb-0">Cần ít nhất hai sân 7 người đang hoạt động, cùng địa chỉ để tạo lịch ghép mặc định.</div>
         <?php else: ?>
             <form method="post" action="<?php echo route('admin/pitch-merges'); ?>" id="pitch-merge-form">
                 <input type="hidden" name="_csrf_token" value="<?php echo e($csrfToken); ?>">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Chọn các sân thành phần</label>
+                    <label class="form-label fw-semibold">Hai sân 7 người thành phần</label>
                     <div class="row g-2">
                         <?php foreach ($pitches as $pitch): ?>
                             <div class="col-md-6 col-xl-4">
                                 <label class="border rounded p-3 d-flex gap-2 h-100">
                                     <input class="form-check-input merge-pitch-option mt-1" type="checkbox"
                                            name="pitch_ids[]" value="<?php echo (int)$pitch['id']; ?>:<?php echo (int)$pitch['court_number']; ?>"
+                                           checked
                                            data-name="<?php echo e($pitch['name']); ?>"
                                            data-type="<?php echo (int)$pitch['type']; ?>"
                                            data-court-number="<?php echo (int)$pitch['court_number']; ?>"
@@ -49,7 +50,7 @@
                             </div>
                         <?php endforeach; ?>
                     </div>
-                    <div id="pitch-merge-status" class="form-text mt-2" aria-live="polite">Chọn ít nhất hai sân cùng địa chỉ; hệ thống sẽ kiểm tra lịch trống.</div>
+                    <div id="pitch-merge-status" class="form-text mt-2" aria-live="polite">Mặc định ghép hai sân 7 người cùng địa chỉ; lịch trống sẽ được kiểm tra khi tạo.</div>
                 </div>
                 <div class="row g-3">
                     <div class="col-md-6 col-xl-2">
@@ -60,7 +61,7 @@
                         <label class="form-label fw-semibold" for="merge-type">Loại sân ghép</label>
                         <select class="form-select" id="merge-type" name="merged_type" required>
                             <option value="sum">Cộng sức chứa</option>
-                            <option value="11">Thành sân 11 người</option>
+                            <option value="11" selected>Thành sân 11 người</option>
                         </select>
                         <div class="form-text">Sân 11 cần đúng 2 sân.</div>
                     </div>
@@ -89,7 +90,7 @@
                     </div>
                     <div class="col-md-6 col-xl-2">
                         <label class="form-label fw-semibold" for="merge-price">Giá sân ghép / giờ</label>
-                        <input class="form-control" id="merge-price" type="number" name="price_per_hour" min="0" max="999999999999" step="1000" required value="0">
+                        <input class="form-control" id="merge-price" type="number" name="price_per_hour" min="0" max="999999999999" step="1000" required value="<?php echo array_sum(array_column($pitches, 'price_per_hour')); ?>">
                         <div class="form-text">Mặc định là tổng giá các sân đã chọn; có thể sửa.</div>
                     </div>
                 </div>
