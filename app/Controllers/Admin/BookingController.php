@@ -150,6 +150,59 @@ class BookingController extends Controller
         ]);
     }
 
+    public function monthlyCheckInHistory($seriesId)
+    {
+        if (!$this->user->canAccessAdmin()) {
+            setFlash('error', 'Bạn không có quyền xem lịch sử check-in.');
+            redirect('admin/dashboard');
+            return;
+        }
+
+        $history = $this->booking->monthlySeriesCheckInHistory((int)$seriesId);
+        if (!$history) {
+            setFlash('error', 'Không tìm thấy gói đặt sân tháng.');
+            redirect('admin/monthly-bookings');
+            return;
+        }
+
+        $today = date('Y-m-d');
+        foreach ($history['sessions'] as &$session) {
+            if (!empty($session['checked_in_at'])
+                || in_array($session['status'], [Booking::STATUS_IN_PROGRESS, Booking::STATUS_COMPLETED], true)) {
+                $session['attendance_label'] = 'Đã đến';
+                $session['attendance_color'] = 'success';
+            } elseif ($session['status'] === Booking::STATUS_CANCELLED) {
+                $session['attendance_label'] = 'Đã hủy';
+                $session['attendance_color'] = 'secondary';
+            } elseif ($session['booking_date'] < $today
+                && $session['status'] === Booking::STATUS_CONFIRMED) {
+                $session['attendance_label'] = 'Không đến';
+                $session['attendance_color'] = 'danger';
+            } elseif ($session['booking_date'] < $today) {
+                $session['attendance_label'] = 'Chưa xác nhận';
+                $session['attendance_color'] = 'warning';
+            } elseif ($session['booking_date'] === $today
+                && $session['status'] === Booking::STATUS_CONFIRMED) {
+                $session['attendance_label'] = 'Chưa check-in';
+                $session['attendance_color'] = 'warning';
+            } elseif ($session['status'] === Booking::STATUS_PENDING) {
+                $session['attendance_label'] = 'Chờ xác nhận';
+                $session['attendance_color'] = 'warning';
+            } else {
+                $session['attendance_label'] = 'Chưa đến ngày';
+                $session['attendance_color'] = 'info';
+            }
+        }
+        unset($session);
+
+        return view('admin.bookings.monthly_checkin_history', [
+            'history' => $history,
+            'success' => getFlash('success'),
+            'error' => getFlash('error'),
+            'currentUser' => $this->currentUser(),
+        ]);
+    }
+
     public function serviceRequests()
     {
         return view('admin.bookings.service_requests', [

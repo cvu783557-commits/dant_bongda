@@ -1124,6 +1124,37 @@ class Booking extends Model
         return $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
     }
 
+    public function monthlySeriesCheckInHistory(int $seriesId): ?array
+    {
+        $series = $this->connection->executeQuery(
+            "SELECT s.id AS series_id, s.booking_month, s.court_number,
+                    c.name AS customer_name, c.phone AS customer_phone,
+                    p.name AS pitch_name
+             FROM booking_series s
+             LEFT JOIN customers c ON c.id = s.customer_id
+             LEFT JOIN pitches p ON p.id = s.pitch_id
+             WHERE s.id = ?
+             LIMIT 1",
+            [$seriesId]
+        )->fetchAssociative();
+
+        if (!$series) {
+            return null;
+        }
+
+        $series['sessions'] = $this->connection->executeQuery(
+            "SELECT b.id, b.booking_date, b.start_time, b.end_time, b.status,
+                    b.checked_in_at, b.checkin_note, staff.full_name AS checkin_staff_name
+             FROM {$this->table} b
+             LEFT JOIN users staff ON staff.id = b.checked_in_by
+             WHERE b.series_id = ?
+             ORDER BY b.booking_date ASC, b.start_time ASC, b.id ASC",
+            [$seriesId]
+        )->fetchAllAssociative();
+
+        return $series;
+    }
+
     /**
      * Ghi nhận thanh toán cho CẢ gói đặt tháng (series).
      * Phân bổ số tiền vào các booking con theo thứ tự ngày tăng dần.
