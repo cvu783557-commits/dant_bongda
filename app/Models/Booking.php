@@ -1144,7 +1144,7 @@ class Booking extends Model
 
         $series['sessions'] = $this->connection->executeQuery(
             "SELECT b.id, b.booking_date, b.start_time, b.end_time, b.status,
-                    b.checked_in_at, b.checkin_note, staff.full_name AS checkin_staff_name
+                    b.checked_in_at, staff.full_name AS checkin_staff_name
              FROM {$this->table} b
              LEFT JOIN users staff ON staff.id = b.checked_in_by
              WHERE b.series_id = ?
