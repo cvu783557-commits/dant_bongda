@@ -187,14 +187,14 @@ class BookingController extends Controller
         foreach ($history['sessions'] as &$session) {
             if (!empty($session['checked_in_at'])
                 || in_array($session['status'], [Booking::STATUS_IN_PROGRESS, Booking::STATUS_COMPLETED], true)) {
-                $session['attendance_label'] = 'Đã đến';
+                $session['attendance_label'] = 'Đã check-in';
                 $session['attendance_color'] = 'success';
             } elseif ($session['status'] === Booking::STATUS_CANCELLED) {
                 $session['attendance_label'] = 'Đã hủy';
                 $session['attendance_color'] = 'secondary';
             } elseif ($session['booking_date'] < $today
                 && $session['status'] === Booking::STATUS_CONFIRMED) {
-                $session['attendance_label'] = 'Không đến';
+                $session['attendance_label'] = 'Không check-in';
                 $session['attendance_color'] = 'danger';
             } elseif ($session['booking_date'] < $today) {
                 $session['attendance_label'] = 'Chưa xác nhận';
