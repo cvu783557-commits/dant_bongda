@@ -23,12 +23,36 @@
 <?php if (!empty($success)): ?><div class="alert alert-success" role="alert"><?php echo e($success); ?></div><?php endif; ?>
 <?php if (!empty($error)): ?><div class="alert alert-danger" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <form method="get"
+              action="<?php echo route('admin/monthly-bookings/' . (int)$history['series_id'] . '/checkin-history'); ?>"
+              class="row g-3 align-items-end">
+            <div class="col-sm-6 col-lg-3">
+                <label for="historyDate" class="form-label">Lọc theo ngày</label>
+                <input type="date" id="historyDate" name="date" class="form-control" value="<?php echo e($date); ?>">
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-success">🔍 Tìm theo ngày</button>
+                <a class="btn btn-outline-secondary"
+                   href="<?php echo route('admin/monthly-bookings/' . (int)$history['series_id'] . '/checkin-history'); ?>">
+                    Đặt lại
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <h5 class="fw-bold mb-0">Các buổi trong gói</h5>
-        <span class="text-muted small"><?php echo count($history['sessions']); ?> buổi</span>
+        <span class="text-muted small"><?php echo count($sessions); ?> buổi</span>
     </div>
-    <?php if (empty($history['sessions'])): ?>
+    <?php if (empty($sessions) && $date !== ''): ?>
+        <div class="card-body text-muted">
+            Không có buổi nào trong gói vào ngày <?php echo e(formatDate($date)); ?>.
+        </div>
+    <?php elseif (empty($sessions)): ?>
         <div class="card-body text-muted">Gói này chưa có lịch đặt.</div>
     <?php else: ?>
         <div class="table-responsive">
@@ -43,7 +67,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($history['sessions'] as $session): ?>
+                    <?php foreach ($sessions as $session): ?>
                         <tr>
                             <td class="text-nowrap"><?php echo e(formatDate($session['booking_date'])); ?></td>
                             <td class="text-nowrap">

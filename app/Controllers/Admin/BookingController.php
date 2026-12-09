@@ -165,6 +165,24 @@ class BookingController extends Controller
             return;
         }
 
+        $date = trim((string)($_GET['date'] ?? ''));
+        if ($date !== '') {
+            $dateParts = explode('-', $date);
+            $validDate = count($dateParts) === 3
+                && ctype_digit(implode('', $dateParts))
+                && checkdate((int)$dateParts[1], (int)$dateParts[2], (int)$dateParts[0])
+                && $date === sprintf(
+                    '%04d-%02d-%02d',
+                    (int)$dateParts[0],
+                    (int)$dateParts[1],
+                    (int)$dateParts[2]
+                );
+            if (!$validDate) {
+                $date = '';
+                setFlash('error', 'Ngày lọc không hợp lệ. Đang hiển thị toàn bộ lịch.');
+            }
+        }
+
         $today = date('Y-m-d');
         foreach ($history['sessions'] as &$session) {
             if (!empty($session['checked_in_at'])
@@ -195,8 +213,17 @@ class BookingController extends Controller
         }
         unset($session);
 
+        $sessions = $date === ''
+            ? $history['sessions']
+            : array_values(array_filter(
+                $history['sessions'],
+                static fn (array $session): bool => $session['booking_date'] === $date
+            ));
+
         return view('admin.bookings.monthly_checkin_history', [
             'history' => $history,
+            'sessions' => $sessions,
+            'date' => $date,
             'success' => getFlash('success'),
             'error' => getFlash('error'),
             'currentUser' => $this->currentUser(),
