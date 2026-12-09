@@ -40,7 +40,6 @@
                         <th>Tình trạng</th>
                         <th>Thời gian check-in</th>
                         <th>Nhân viên</th>
-                        <th>Ghi chú</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -62,7 +61,6 @@
                                     : '—'; ?>
                             </td>
                             <td><?php echo e($session['checkin_staff_name'] ?? '—'); ?></td>
-                            <td><?php echo e($session['checkin_note'] ?? '—'); ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
