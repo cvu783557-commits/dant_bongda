@@ -1592,6 +1592,8 @@ class BookingController extends Controller
             setFlash('error', $res['error']);
         } else {
             setFlash('success', 'Thanh toán ' . formatMoney($amount) . ' thành công');
+            // Ghi nhận tiền cọc/thanh toán thành công -> gửi email xác nhận (idempotent, không gửi trùng).
+            $this->sendDepositConfirmationEmail((int)$id);
         }
         redirect('admin/bookings/' . $id);
     }

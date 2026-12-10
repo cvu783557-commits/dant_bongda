@@ -160,6 +160,7 @@ class Booking extends Model
                        c.email AS customer_email,
                        p.name  AS pitch_name,
                        p.type  AS pitch_type,
+                       p.address AS pitch_address,
                        p.price_per_hour,
                        u.full_name AS creator_name
                 FROM {$this->table} b
@@ -1006,6 +1007,59 @@ class Booking extends Model
             'end_date'   => $row['end_date'] ?? null,
             'total'      => (int)($row['total'] ?? 0),
         ];
+    }
+
+    /**
+     * Đánh dấu đã gửi email xác nhận đặt cọc thành công cho đơn.
+     * Đặt email_sent_at để chống gửi trùng và xoá lỗi gửi trước đó (nếu có).
+     */
+    public function markDepositEmailSent(int $bookingId): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET email_sent_at = NOW(), email_send_error = NULL
+             WHERE id = ? AND email_sent_at IS NULL",
+            [$bookingId]
+        );
+    }
+
+    /**
+     * Ghi nhận thất bại khi gửi email: tăng số lần thử và lưu thông báo lỗi.
+     * Không đụng tới trạng thái thanh toán để không làm sai dữ liệu giao dịch.
+     */
+    public function markDepositEmailFailed(int $bookingId, string $error): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET email_send_attempts = email_send_attempts + 1, email_send_error = ?
+             WHERE id = ? AND email_sent_at IS NULL",
+            [mb_substr($error, 0, 500), $bookingId]
+        );
+    }
+
+    /**
+     * Danh sách id đơn cần gửi lại email xác nhận cọc:
+     * đã có tiền cọc/thanh toán, chưa gửi thành công và chưa vượt quá số lần thử.
+     *
+     * @return int[]
+     */
+    public function findPendingDepositEmailIds(int $limit = 30, int $maxAttempts = 5): array
+    {
+        $limit = max(1, $limit);
+        $maxAttempts = max(1, $maxAttempts);
+
+        return array_map(
+            'intval',
+            $this->connection->executeQuery(
+                "SELECT id FROM {$this->table}
+                 WHERE email_sent_at IS NULL
+                   AND payment_status IN (?, ?, ?)
+                   AND email_send_attempts < ?
+                 ORDER BY id DESC
+                 LIMIT {$limit}",
+                [self::PAY_DEPOSIT, self::PAY_PARTIAL, self::PAY_PAID, $maxAttempts]
+            )->fetchFirstColumn()
+        );
     }
 
     /**
