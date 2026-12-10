@@ -5,6 +5,12 @@ namespace App\Services;
 /**
  * SMTP mailer tối giản, không phụ thuộc thư viện ngoài.
  * Hỗ trợ Gmail SMTP (tls:587 hoặc ssl:465) và các nhà cung cấp SMTP khác.
+ *
+ * Cấu hình qua .env:
+ *  MAIL_HOST, MAIL_PORT, MAIL_ENCRYPTION (tls|ssl), MAIL_USERNAME,
+ *  MAIL_PASSWORD (App Password của Gmail), MAIL_FROM_ADDRESS, MAIL_FROM_NAME.
+ *
+ * Mật khẩu Gmail chỉ được đọc từ .env ở phía server, không bao giờ lộ ra ngoài.
  */
 class Mailer
 {
@@ -29,6 +35,9 @@ class Mailer
         $this->fromName = trim((string)($_ENV['MAIL_FROM_NAME'] ?? ($_ENV['APP_NAME'] ?? 'Website')));
     }
 
+    /**
+     * Đã đủ cấu hình tối thiểu để gửi thư chưa?
+     */
     public function isConfigured(): bool
     {
         return $this->host !== ''
@@ -36,23 +45,44 @@ class Mailer
             && filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL) !== false;
     }
 
-    /**
-     * Gửi email HTML. Trả về true nếu SMTP chấp nhận thư.
-     */
-    public function send(string $to, string $subject, string $htmlBody, ?string $toName = null, array $cc = []): bool
+    public function isConfiguredError(): ?string
     {
-        if (!$this->isConfigured()) {
-            error_log('Mailer: chưa cấu hình MAIL_HOST/MAIL_FROM_ADDRESS nên bỏ qua gửi email.');
-            return false;
+        if ($this->host === '') {
+            return 'Thiếu MAIL_HOST trong .env';
+        }
+        if ($this->fromAddress === '' || filter_var($this->fromAddress, FILTER_VALIDATE_EMAIL) === false) {
+            return 'MAIL_FROM_ADDRESS/MAIL_USERNAME chưa hợp lệ';
+        }
+
+        return null;
+    }
+
+    /**
+     * Gửi email HTML.
+     *
+     * @param string[] $cc
+     * @return array{success: bool, error: ?string}
+     */
+    public function send(
+        string $to,
+        string $subject,
+        string $htmlBody,
+        ?string $toName = null,
+        array $cc = [],
+        ?string $replyTo = null
+    ): array {
+        $configError = $this->isConfiguredError();
+        if ($configError !== null) {
+            return ['success' => false, 'error' => 'SMTP chưa được cấu hình: ' . $configError];
         }
         if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
-            error_log('Mailer: địa chỉ người nhận không hợp lệ: ' . $to);
-            return false;
+            return ['success' => false, 'error' => 'Địa chỉ người nhận không hợp lệ: ' . $to];
         }
 
         $recipients = [['email' => $to, 'name' => $toName]];
         foreach ($cc as $copy) {
-            if (is_string($copy) && filter_var($copy, FILTER_VALIDATE_EMAIL) !== false
+            if (is_string($copy)
+                && filter_var($copy, FILTER_VALIDATE_EMAIL) !== false
                 && !in_array($copy, array_column($recipients, 'email'), true)) {
                 $recipients[] = ['email' => $copy, 'name' => null];
             }
@@ -89,7 +119,7 @@ class Mailer
             }
 
             $this->command($socket, 'DATA', [354]);
-            fwrite($socket, $this->buildMessage($recipients, $subject, $htmlBody) . "\r\n.\r\n");
+            fwrite($socket, $this->buildMessage($recipients, $subject, $htmlBody, $replyTo) . "\r\n.\r\n");
             [$code, $data] = $this->readResponse($socket);
             if ($code !== 250) {
                 throw new \RuntimeException('SMTP từ chối thư: ' . trim($data));
@@ -97,13 +127,13 @@ class Mailer
             $this->command($socket, 'QUIT', [221]);
             fclose($socket);
 
-            return true;
+            return ['success' => true, 'error' => null];
         } catch (\Throwable $e) {
             if (is_resource($socket)) {
                 @fclose($socket);
             }
-            error_log('Mailer: gửi email thất bại: ' . $e->getMessage());
-            return false;
+
+            return ['success' => false, 'error' => $e->getMessage()];
         }
     }
 
@@ -177,7 +207,7 @@ class Mailer
         return [(int)substr($data, 0, 3), $data];
     }
 
-    private function buildMessage(array $recipients, string $subject, string $htmlBody): string
+    private function buildMessage(array $recipients, string $subject, string $htmlBody, ?string $replyTo): string
     {
         $eol = "\r\n";
         $headers = [
@@ -187,11 +217,16 @@ class Mailer
                 fn (array $recipient) => $this->formatAddress($recipient['email'], $recipient['name']),
                 $recipients
             )),
+        ];
+        if ($replyTo !== null && filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false) {
+            $headers[] = 'Reply-To: ' . $replyTo;
+        }
+        $headers = array_merge($headers, [
             'Subject: ' . $this->encodeHeader($subject),
             'MIME-Version: 1.0',
             'Content-Type: text/html; charset=UTF-8',
             'Content-Transfer-Encoding: base64',
-        ];
+        ]);
 
         $body = rtrim(chunk_split(base64_encode($htmlBody), 76, $eol), "\r\n");
 
