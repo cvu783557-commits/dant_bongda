@@ -126,9 +126,10 @@
                            value="<?php echo e($old['customer_phone'] ?? ($currentUser['phone'] ?? '')); ?>">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="customer_email">Email (tùy chọn)</label>
+                    <label class="form-label fw-semibold" for="customer_email">Email đã xác thực <span class="text-danger">*</span></label>
                     <input type="email" id="customer_email" name="customer_email" class="form-control" autocomplete="email"
-                           value="<?php echo e($old['customer_email'] ?? $currentUser['email'] ?? ''); ?>">
+                           value="<?php echo e($currentUser['email'] ?? ''); ?>" readonly required>
+                    <div class="form-text">Thông báo đặt sân sẽ được gửi đến email tài khoản đã xác thực. Muốn đổi email, cập nhật trong <a href="<?php echo route('my-account'); ?>">Thông tin tài khoản</a>.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold" for="notes">Ghi chú (tùy chọn)</label>

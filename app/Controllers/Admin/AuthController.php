@@ -4,6 +4,7 @@ namespace App\Controllers\Admin;
 
 use App\Controller;
 use App\Models\User;
+use App\Services\EmailVerificationService;
 
 class AuthController extends Controller
 {
@@ -95,7 +96,7 @@ class AuthController extends Controller
             redirect('admin/register');
             return;
         }
-        if ($email !== '' && (mb_strlen($email) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        if ($email === '' || mb_strlen($email) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             setFlash('error', 'Vui lòng nhập email hợp lệ không quá 100 ký tự.');
             redirect('admin/register');
             return;
@@ -115,13 +116,25 @@ class AuthController extends Controller
             redirect('admin/register');
             return;
         }
+        if ($this->user->emailExists($email)) {
+            setFlash('error', 'Email này đã được dùng cho tài khoản khác.');
+            redirect('admin/register');
+            return;
+        }
 
         try {
-            $this->user->register($username, $password, $fullName, $phone, $email);
+            $userId = $this->user->register($username, $password, $fullName, $phone, $email);
         } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException $e) {
             setFlash('error', 'Tên đăng nhập đã được sử dụng.');
             redirect('admin/register');
             return;
+        }
+
+        try {
+            $verificationSent = (new EmailVerificationService())->send($userId, $email);
+        } catch (\Throwable $e) {
+            error_log('Không thể gửi email xác thực tài khoản #' . $userId . ': ' . $e->getMessage());
+            $verificationSent = false;
         }
 
         unset($_SESSION['old']);
@@ -142,8 +155,42 @@ class AuthController extends Controller
         $_SESSION['auth_full_name'] = $user['full_name'];
 
         unset($_SESSION['old']);
-        setFlash('success', 'Đăng ký thành công. Bạn đã đăng nhập với quyền USER.');
-        redirect('/');
+        if ($verificationSent) {
+            setFlash('success', 'Đăng ký thành công. Hãy xác thực email để bắt đầu đặt sân.');
+        } else {
+            setFlash('error', 'Tài khoản đã tạo nhưng email xác thực chưa gửi được. Vào Thông tin tài khoản để gửi lại.');
+        }
+        redirect('my-account');
+    }
+
+    public function verifyEmailForm(string $token)
+    {
+        $tokenValid = preg_match('/^[a-f0-9]{64}$/', $token) === 1
+            && $this->user->isEmailVerificationTokenValid($token);
+
+        return view('admin.auth.verify_email', [
+            'token' => $token,
+            'tokenValid' => $tokenValid,
+            'csrfToken' => csrfToken(),
+        ]);
+    }
+
+    public function verifyEmail(string $token)
+    {
+        if (!isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên xác thực không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
+            redirect('login');
+            return;
+        }
+
+        if (preg_match('/^[a-f0-9]{64}$/', $token) !== 1 || !$this->user->verifyEmailToken($token)) {
+            setFlash('error', 'Liên kết xác thực không hợp lệ hoặc đã hết hạn. Vui lòng gửi lại yêu cầu.');
+            redirect($this->user->getActiveUser() ? 'my-account' : 'login');
+            return;
+        }
+
+        setFlash('success', 'Email đã được xác thực. Bạn có thể đặt sân và nhận thông báo qua email.');
+        redirect($this->user->getActiveUser() ? 'my-account' : 'login');
     }
 
     public function login()

@@ -103,7 +103,7 @@ class BookingNotifier
     }
 
     /**
-     * Gửi email thông báo đơn đặt sân MỚI (chưa thanh toán) cho quản trị, kèm khách nếu có email.
+     * Gửi email thông báo đơn đặt sân mới cho khách hàng và quản trị nếu có cấu hình.
      */
     public function notifyCreated(int $bookingId): bool
     {
@@ -115,6 +115,8 @@ class BookingNotifier
             }
 
             [$series, $seriesRange] = $this->resolveSeries($booking);
+            $customerEmail = $this->resolveCustomerEmail($booking);
+            $isCustomerNotification = $customerEmail !== null;
 
             $html = $this->blade->run('emails.booking_created', [
                 'booking' => $booking,
@@ -124,32 +126,79 @@ class BookingNotifier
                 'createdAt' => date('d/m/Y H:i'),
                 'siteName' => $this->siteName(),
                 'hotline' => $this->hotline(),
+                'isCustomerNotification' => $isCustomerNotification,
+                'bookingStatusLabel' => Booking::getBookingStatuses()[$booking['status'] ?? ''] ?? '',
             ]);
 
-            // Ưu tiên gửi cho quản trị; thêm khách hàng nếu có email hợp lệ.
-            $admin = $this->adminRecipient();
-            $recipient = $admin ?? $this->resolveCustomerEmail($booking);
+            $recipient = $customerEmail ?? $this->adminRecipient();
             if ($recipient === null) {
                 $this->log('Đơn #' . $bookingId . ': không có người nhận cho email đơn mới.');
                 return false;
             }
-            $cc = [];
-            $customer = $this->resolveCustomerEmail($booking);
-            if ($customer !== null && strcasecmp($customer, $recipient) !== 0) {
-                $cc[] = $customer;
-            }
 
             return $this->dispatch(
                 $recipient,
-                'Đơn đặt sân mới - ' . bookingCode((int)$booking['id']),
+                ($isCustomerNotification ? 'Đã tiếp nhận yêu cầu đặt sân ' : 'Đơn đặt sân mới ')
+                    . bookingCode((int)$booking['id']),
                 $html,
                 (string)($booking['customer_name'] ?? ''),
                 $bookingId,
-                $cc,
+                [],
                 false
             );
         } catch (\Throwable $e) {
             $this->log('Lỗi gửi email đơn mới #' . $bookingId . ': ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function notifyStatusChanged(int $bookingId, string $status, ?string $reason = null): bool
+    {
+        try {
+            $booking = $this->booking->find($bookingId);
+            if (!$booking) {
+                $this->log('Không tìm thấy đơn #' . $bookingId . ' để gửi email cập nhật trạng thái.');
+                return false;
+            }
+
+            $statusLabels = Booking::getBookingStatuses();
+            $statusMessages = [
+                Booking::STATUS_CONFIRMED => 'Đơn đặt sân của bạn đã được quản lý xác nhận.',
+                Booking::STATUS_COMPLETED => 'Lượt đặt sân của bạn đã hoàn thành. Cảm ơn bạn đã sử dụng dịch vụ.',
+                Booking::STATUS_CANCELLED => 'Đơn đặt sân của bạn đã được hủy.',
+            ];
+            if (!isset($statusLabels[$status], $statusMessages[$status])) {
+                $this->log('Trạng thái không hỗ trợ gửi email cho đơn #' . $bookingId . '.');
+                return false;
+            }
+
+            $recipient = $this->resolveCustomerEmail($booking);
+            if ($recipient === null) {
+                $this->log('Đơn #' . $bookingId . ' không có email khách hàng hợp lệ để gửi cập nhật trạng thái.');
+                return false;
+            }
+
+            $statusReason = $status === Booking::STATUS_CANCELLED ? trim((string)$reason) : '';
+            $html = $this->blade->run('emails.booking_status_changed', [
+                'booking' => $booking,
+                'statusLabel' => $statusLabels[$status],
+                'statusMessage' => $statusMessages[$status],
+                'reason' => $statusReason,
+                'siteName' => $this->siteName(),
+                'hotline' => $this->hotline(),
+            ]);
+
+            return $this->dispatch(
+                $recipient,
+                'Cập nhật đơn đặt sân ' . bookingCode((int)$booking['id']) . ': ' . $statusLabels[$status],
+                $html,
+                (string)($booking['customer_name'] ?? ''),
+                $bookingId,
+                [],
+                false
+            );
+        } catch (\Throwable $e) {
+            $this->log('Lỗi gửi email cập nhật trạng thái đơn #' . $bookingId . ': ' . $e->getMessage());
             return false;
         }
     }
