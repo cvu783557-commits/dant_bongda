@@ -86,12 +86,21 @@
                 <input type="date" class="form-control form-control-sm" name="date"
                        value="<?php echo e($periodFrom); ?>"
                        onchange="this.form.submit()" aria-label="Chọn ngày">
+                <?php if ($period === 'range'): ?>
+                    <div>
+                        <label class="small text-muted mb-1" for="periodDays">Số ngày</label>
+                        <input type="number" class="form-control form-control-sm" id="periodDays" name="days"
+                               min="2" max="31" step="1" value="<?php echo (int)$periodDays; ?>"
+                               onchange="this.form.submit()" aria-label="Số ngày liên tiếp">
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         </form>
         <div class="btn-group" role="group" aria-label="Chọn khoảng thống kê">
             <a href="<?php echo route('admin/dashboard?period=day'); ?>" class="btn <?php echo $period === 'day' ? 'btn-primary' : 'btn-outline-primary'; ?>">Ngày</a>
             <a href="<?php echo route('admin/dashboard?period=week'); ?>" class="btn <?php echo $period === 'week' ? 'btn-primary' : 'btn-outline-primary'; ?>">Tuần</a>
             <a href="<?php echo route('admin/dashboard?period=month'); ?>" class="btn <?php echo $period === 'month' ? 'btn-primary' : 'btn-outline-primary'; ?>">Tháng</a>
+            <a href="<?php echo route('admin/dashboard?period=range'); ?>" class="btn <?php echo $period === 'range' ? 'btn-primary' : 'btn-outline-primary'; ?>">Nhiều ngày</a>
         </div>
     </div>
 </div>

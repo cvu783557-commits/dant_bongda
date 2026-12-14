@@ -213,10 +213,8 @@ class Mailer
         $headers = [
             'Date: ' . date('r'),
             'From: ' . $this->formatAddress($this->fromAddress, $this->fromName),
-            'To: ' . implode(', ', array_map(
-                fn (array $recipient) => $this->formatAddress($recipient['email'], $recipient['name']),
-                $recipients
-            )),
+            // Deliver copies through SMTP without exposing their addresses in the visible header.
+            'To: ' . $this->formatAddress($recipients[0]['email'], $recipients[0]['name']),
         ];
         if ($replyTo !== null && filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false) {
             $headers[] = 'Reply-To: ' . $replyTo;

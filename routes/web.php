@@ -88,8 +88,11 @@ $router->get('/login',                 AuthController::class . '@loginForm');
 $router->post('/login',                AuthController::class . '@login');
 $router->get('/register',              AuthController::class . '@registerForm');
 $router->post('/register',             AuthController::class . '@register');
+$router->get('/verify-email/([a-f0-9]{64})', AuthController::class . '@verifyEmailForm');
+$router->post('/verify-email/([a-f0-9]{64})', AuthController::class . '@verifyEmail');
 $router->get('/admin/logout',          AuthController::class . '@logout');
 $router->post('/logout',               AuthController::class . '@logout');
+$router->post('/my-account/email-verification', PitchController::class . '@requestEmailVerification');
 
 // ====================== ADMIN =========================
 $router->get('/admin',                       AdminBookingController::class . '@index');

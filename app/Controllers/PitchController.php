@@ -18,6 +18,7 @@ use App\Models\ServiceRequest;
 use App\Models\User;
 use App\Services\Vnpay;
 use App\Services\BookingNotifier;
+use App\Services\EmailVerificationService;
 use Rakit\Validation\Validator;
 
 class PitchController extends Controller
@@ -657,6 +658,11 @@ class PitchController extends Controller
             redirect('login');
             return;
         }
+        if (!$this->user->isEmailVerified((int)$currentUser['id'])) {
+            setFlash('error', 'Bạn cần xác thực email trong trang Thông tin tài khoản trước khi đặt sân.');
+            redirect('my-account');
+            return;
+        }
         if (!isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
             setFlash('error', 'Phiên yêu cầu không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
             redirect($detailsToken ? 'bookings/details/' . $detailsToken : '/');
@@ -691,18 +697,20 @@ class PitchController extends Controller
             $contactErrors = $this->validate($this->validator, $customerData, [
                 'customer_name' => 'required|min:2|max:100',
                 'customer_phone' => 'required|regex:/^0[0-9]{9,10}$/',
-                'customer_email' => 'nullable|email',
+                'customer_email' => 'required|email',
                 'notes' => 'nullable|max:500',
             ]);
+            if (
+                empty($contactErrors)
+                && strcasecmp($customerData['customer_email'], trim((string)$currentUser['email'])) !== 0
+            ) {
+                $contactErrors['customer_email'] = 'Email đặt sân phải trùng với email đã xác thực trong tài khoản.';
+            }
             if (!empty($contactErrors)) {
                 keepOld($formOld);
                 setFlash('error', reset($contactErrors));
                 redirect('bookings/details/' . $detailsToken);
                 return;
-            }
-            if ($customerData['customer_email'] !== '') {
-                $this->user->updateEmail((int)$currentUser['id'], $customerData['customer_email']);
-                $currentUser['email'] = $customerData['customer_email'];
             }
 
             $_POST = array_merge(
@@ -732,7 +740,7 @@ class PitchController extends Controller
         if ($detailsToken !== null) {
             $rules['customer_name'] = 'required|min:2|max:100';
             $rules['customer_phone'] = 'required|regex:/^0[0-9]{9,10}$/';
-            $rules['customer_email'] = 'nullable|email';
+            $rules['customer_email'] = 'required|email';
         }
         if ($isMonthly) {
             $rules['booking_start_date'] = 'required|regex:/^\d{4}-\d{2}-\d{2}$/';
@@ -1275,6 +1283,11 @@ class PitchController extends Controller
         if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
             setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để nhập thông tin đặt sân.');
             redirect('login');
+            return;
+        }
+        if (!$this->user->isEmailVerified((int)$currentUser['id'])) {
+            setFlash('error', 'Bạn cần xác thực email trong trang Thông tin tài khoản trước khi đặt sân.');
+            redirect('my-account');
             return;
         }
 
@@ -1941,8 +1954,69 @@ class PitchController extends Controller
 
         return view('account.profile', [
             'currentUser' => $currentUser,
+            'success' => getFlash('success'),
+            'error' => getFlash('error'),
+            'emailVerified' => $this->user->isEmailVerified((int)$currentUser['id']),
+            'pendingEmail' => $currentUser['pending_email'] ?? null,
             'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
         ]);
+    }
+
+    public function requestEmailVerification()
+    {
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để cập nhật email.');
+            redirect('login');
+            return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST'
+            || !isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên yêu cầu không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
+            redirect('my-account');
+            return;
+        }
+
+        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+        if ($email === '' || mb_strlen($email) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            setFlash('error', 'Vui lòng nhập địa chỉ email hợp lệ không quá 100 ký tự.');
+            redirect('my-account');
+            return;
+        }
+        if ($this->user->emailExists($email, (int)$currentUser['id'])) {
+            setFlash('error', 'Email này đã được dùng cho tài khoản khác.');
+            redirect('my-account');
+            return;
+        }
+        if (
+            $this->user->isEmailVerified((int)$currentUser['id'])
+            && strcasecmp($email, trim((string)$currentUser['email'])) === 0
+        ) {
+            setFlash('success', 'Email này đã được xác thực.');
+            redirect('my-account');
+            return;
+        }
+
+        $waitSeconds = $this->user->emailVerificationResendWait((int)$currentUser['id']);
+        if ($waitSeconds > 0) {
+            setFlash('error', 'Vui lòng đợi ' . $waitSeconds . ' giây trước khi gửi lại email xác thực.');
+            redirect('my-account');
+            return;
+        }
+
+        try {
+            $sent = (new EmailVerificationService())->send((int)$currentUser['id'], $email);
+        } catch (\Throwable $e) {
+            error_log('Không thể gửi email xác thực cho tài khoản #' . (int)$currentUser['id'] . ': ' . $e->getMessage());
+            $sent = false;
+        }
+
+        if ($sent) {
+            setFlash('success', 'Đã gửi liên kết xác thực. Hãy mở email và xác thực trong vòng 24 giờ.');
+        } else {
+            setFlash('error', 'Chưa gửi được email xác thực. Vui lòng kiểm tra cấu hình email và thử lại sau.');
+        }
+        redirect('my-account');
     }
 
     public function requestServices($id)

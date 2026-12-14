@@ -495,6 +495,11 @@ class BookingController extends Controller
         }
 
         $message = 'Đơn đã được hủy';
+        $this->sendBookingStatusEmail(
+            (int)$request['booking_id'],
+            Booking::STATUS_CANCELLED,
+            'Khách yêu cầu hủy: ' . $request['request_reason']
+        );
         $this->cancellationRequest->setStatus((int)$id, 'approved', null, $message);
         $this->notifyCancellationStatus(
             $request,
@@ -567,6 +572,30 @@ class BookingController extends Controller
         }
     }
 
+    private function sendBookingStatusEmail(int $bookingId, string $status, ?string $reason = null): void
+    {
+        try {
+            (new BookingNotifier())->notifyStatusChanged($bookingId, $status, $reason);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email cập nhật trạng thái cho đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
+    private function sendBookingCreatedEmail(int $bookingId): void
+    {
+        try {
+            (new BookingNotifier())->notifyCreated($bookingId);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email thông báo tạo đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
     /* ============================================================
      *  DASHBOARD - THỐNG KÊ TỔNG QUAN
      * ============================================================ */
@@ -585,11 +614,33 @@ class BookingController extends Controller
         $revenueToday   = $this->booking->todayRevenue();
         $totalRevenue   = $this->booking->revenue();
         $period = $_GET['period'] ?? 'day';
-        if (!in_array($period, ['day', 'week', 'month'], true)) {
+        if (!in_array($period, ['day', 'week', 'month', 'range'], true)) {
             $period = 'day';
         }
+        $periodDays = 2;
 
-        if ($period === 'week') {
+        if ($period === 'range') {
+            $requestedDate = $_GET['date'] ?? '';
+            $rangeStart = is_string($requestedDate)
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $requestedDate)
+                : false;
+            $dateErrors = \DateTimeImmutable::getLastErrors();
+            if (
+                !$rangeStart
+                || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+                || $rangeStart->format('Y-m-d') !== $requestedDate
+            ) {
+                $rangeStart = new \DateTimeImmutable($today);
+            }
+
+            $requestedDays = filter_var($_GET['days'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 2, 'max_range' => 31],
+            ]);
+            $periodDays = $requestedDays === false ? 2 : $requestedDays;
+            $periodFrom = $rangeStart->format('Y-m-d');
+            $periodTo = $rangeStart->modify('+' . ($periodDays - 1) . ' days')->format('Y-m-d');
+            $periodLabel = $periodDays . ' ngày liên tiếp';
+        } elseif ($period === 'week') {
             $anchorDate = !empty($_GET['date']) && strtotime($_GET['date']) !== false
                 ? date('Y-m-d', strtotime($_GET['date']))
                 : $today;
@@ -650,6 +701,7 @@ class BookingController extends Controller
             'totalBooked'     => $revenueToday['total_booked'],
             'allTimeRevenue'  => $totalRevenue,
             'period'          => $period,
+            'periodDays'      => $periodDays,
             'periodLabel'     => $periodLabel,
             'periodFrom'      => $periodFrom,
             'periodTo'        => $periodTo,
@@ -1180,6 +1232,8 @@ class BookingController extends Controller
             return;
         }
 
+        $this->sendBookingCreatedEmail((int)$result['id']);
+
         // Nếu quản trị tạo đơn đã ghi nhận đủ tiền cọc thì gửi email xác nhận thanh toán.
         if ($deposit > 0 && $paid >= $deposit) {
             $this->sendDepositConfirmationEmail((int)$result['id']);
@@ -1441,6 +1495,7 @@ class BookingController extends Controller
                 redirect('admin/bookings/' . $id . '/cancel');
                 return;
             }
+            $this->sendBookingStatusEmail((int)$id, Booking::STATUS_CANCELLED, $reason);
             setFlash('success', 'Lịch đặt #' . $id . ' đã được hủy');
             redirect('admin/bookings/' . $id);
             return;
@@ -1504,11 +1559,16 @@ class BookingController extends Controller
             redirect('admin/bookings');
             return;
         }
+        $bookingBefore = $this->booking->find((int)$id);
+        $previousStatus = $bookingBefore['status'] ?? null;
         $res = $this->booking->changeStatus((int)$id, $target);
         if (!$res['success']) {
             setFlash('error', $res['error']);
         } else {
             setFlash('success', $msg);
+            if ($previousStatus !== $target) {
+                $this->sendBookingStatusEmail((int)$id, $target);
+            }
             if ($target === Booking::STATUS_CONFIRMED || $target === Booking::STATUS_COMPLETED) {
                 $isCompleted = $target === Booking::STATUS_COMPLETED;
                 $this->notification->createForBookingOwner(

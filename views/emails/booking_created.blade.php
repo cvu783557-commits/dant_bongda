@@ -15,18 +15,33 @@ $remaining = max(0, (float)$booking['total_price'] - (float)$booking['paid_amoun
     <div style="max-width:640px;margin:0 auto;padding:24px;">
         <div style="background:#2563eb;color:#ffffff;border-radius:12px 12px 0 0;padding:24px 28px;">
             <div style="font-size:13px;letter-spacing:1px;text-transform:uppercase;opacity:.85;"><?php echo e($siteName); ?></div>
-            <div style="font-size:22px;font-weight:700;margin-top:6px;">Đơn đặt sân mới</div>
-            <div style="font-size:14px;margin-top:6px;opacity:.9;">Khách hàng vừa tạo đơn đặt sân</div>
+            <div style="font-size:22px;font-weight:700;margin-top:6px;">
+                <?php echo $isCustomerNotification
+                    ? (($booking['status'] ?? '') === \App\Models\Booking::STATUS_PENDING ? 'Đã tiếp nhận yêu cầu đặt sân' : 'Thông tin đơn đặt sân')
+                    : 'Đơn đặt sân mới'; ?>
+            </div>
+            <div style="font-size:14px;margin-top:6px;opacity:.9;">
+                <?php echo $isCustomerNotification ? 'Thông tin yêu cầu đặt sân của bạn' : 'Khách hàng vừa tạo đơn đặt sân'; ?>
+            </div>
         </div>
 
         <div style="background:#ffffff;padding:28px;">
             <p style="margin:0 0 16px;font-size:15px;">
-                Xin chào <strong>Quản trị viên</strong>,
+                Xin chào <strong><?php echo $isCustomerNotification ? e($booking['customer_name'] ?? 'Quý khách') : 'Quản trị viên'; ?></strong>,
             </p>
             <p style="margin:0 0 20px;font-size:14px;line-height:1.6;">
-                Có một đơn đặt sân mới được tạo lúc
-                <strong><?php echo e($createdAt); ?></strong>.
-                Dưới đây là thông tin chi tiết đơn đặt sân.
+                <?php if ($isCustomerNotification): ?>
+                    <?php if (($booking['status'] ?? '') === \App\Models\Booking::STATUS_PENDING): ?>
+                        Chúng tôi đã nhận được yêu cầu đặt sân của bạn lúc
+                        <strong><?php echo e($createdAt); ?></strong>. Quản lý sẽ xác nhận đơn trong thời gian sớm nhất.
+                    <?php else: ?>
+                        Đơn đặt sân của bạn đã được ghi nhận với trạng thái
+                        <strong><?php echo e($bookingStatusLabel); ?></strong>.
+                    <?php endif; ?>
+                <?php else: ?>
+                    Có một đơn đặt sân mới được tạo lúc
+                    <strong><?php echo e($createdAt); ?></strong>. Dưới đây là thông tin chi tiết đơn đặt sân.
+                <?php endif; ?>
             </p>
 
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;">
