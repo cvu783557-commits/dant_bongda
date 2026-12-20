@@ -533,7 +533,7 @@
                                     <?php endforeach; ?>
                                 </div>
                                 <div class="mt-3 small text-muted">
-                                    Bấm một khung giờ để chọn; bấm khung liền kề để nối thêm giờ. Khung đang diễn ra chỉ đặt được thời gian còn lại; khung đã đặt không thể chọn.
+                                    Bấm một khung giờ để chọn; bấm khung khác để đổi sang khung đó. Khung đang diễn ra chỉ đặt được thời gian còn lại; khung đã đặt không thể chọn.
                                 </div>
                             </div>
                             <?php endif; ?>
@@ -897,13 +897,7 @@
             return;
         }
 
-        if(selectedStart !== null && selectedEnd !== null && selectedEnd > selectedStart
-            && (slotStart === selectedEnd || slotEnd === selectedStart)){
-            startEl.value = slotEnd === selectedStart
-                ? (isLateSlot ? earliestStartTime : button.dataset.slotStart)
-                : startEl.value;
-            endEl.value = slotStart === selectedEnd ? button.dataset.slotEnd : endEl.value;
-        }else if(isLateSlot){
+        if(isLateSlot){
             startEl.value = earliestStartTime;
             endEl.value = button.dataset.slotEnd;
         }else{
