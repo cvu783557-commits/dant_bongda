@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sân bóng 5 người">
+    <defs>
+        <linearGradient id="g5" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#1aa64c"/>
+            <stop offset="100%" stop-color="#0d6b2c"/>
+        </linearGradient>
+        <pattern id="m5" width="80" height="400" patternUnits="userSpaceOnUse">
+            <rect width="40" height="400" fill="#ffffff" opacity="0.05"/>
+        </pattern>
+        <radialGradient id="v5" cx="50%" cy="45%" r="75%">
+            <stop offset="60%" stop-color="#000000" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#04240d" stop-opacity="0.45"/>
+        </radialGradient>
+    </defs>
+    <rect width="600" height="400" fill="url(#g5)"/>
+    <rect width="600" height="400" fill="url(#m5)"/>
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="3" stroke-linejoin="round">
+        <rect x="30" y="30" width="540" height="340" rx="4"/>
+        <line x1="300" y1="30" x2="300" y2="370"/>
+        <circle cx="300" cy="200" r="52"/>
+        <rect x="30" y="120" width="78" height="160"/>
+        <rect x="492" y="120" width="78" height="160"/>
+    </g>
+    <g fill="#ffffff" fill-opacity="0.92">
+        <circle cx="300" cy="200" r="4"/>
+        <circle cx="108" cy="200" r="4"/>
+        <circle cx="492" cy="200" r="4"/>
+    </g>
+    <rect width="600" height="400" fill="url(#v5)"/>
+</svg>

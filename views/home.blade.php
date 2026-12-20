@@ -18,8 +18,11 @@
         body, input, textarea, select, button {
             font-family: "Segoe UI", Tahoma, Arial, sans-serif;
         }
-        .hero {
-            background: linear-gradient(135deg, #0b6623 0%, #228b22 100%);
+        section.hero {
+            background:
+                linear-gradient(135deg, rgba(11,102,35,.74) 0%, rgba(16,120,44,.6) 100%),
+                url("<?php echo route('assets/hero-pitch.svg'); ?>")
+                center/cover no-repeat;
             color: #fff;
             padding: 80px 0 60px;
         }

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sân bóng 11 người">
+    <defs>
+        <linearGradient id="g11" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#0e7d36"/>
+            <stop offset="100%" stop-color="#084d1e"/>
+        </linearGradient>
+        <pattern id="m11" width="120" height="400" patternUnits="userSpaceOnUse">
+            <rect width="60" height="400" fill="#ffffff" opacity="0.04"/>
+        </pattern>
+        <radialGradient id="v11" cx="50%" cy="45%" r="75%">
+            <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#03200c" stop-opacity="0.55"/>
+        </radialGradient>
+    </defs>
+    <rect width="600" height="400" fill="url(#g11)"/>
+    <rect width="600" height="400" fill="url(#m11)"/>
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="3" stroke-linejoin="round">
+        <rect x="26" y="26" width="548" height="348" rx="4"/>
+        <line x1="300" y1="26" x2="300" y2="374"/>
+        <circle cx="300" cy="200" r="66"/>
+        <rect x="26" y="100" width="110" height="200"/>
+        <rect x="26" y="150" width="48" height="100"/>
+        <rect x="464" y="100" width="110" height="200"/>
+        <rect x="526" y="150" width="48" height="100"/>
+    </g>
+    <g fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="3">
+        <path d="M26 52 A26 26 0 0 1 52 26"/>
+        <path d="M548 26 A26 26 0 0 1 574 52"/>
+        <path d="M574 348 A26 26 0 0 1 548 374"/>
+        <path d="M52 374 A26 26 0 0 1 26 348"/>
+    </g>
+    <g fill="#ffffff" fill-opacity="0.92">
+        <circle cx="300" cy="200" r="4"/>
+        <circle cx="136" cy="200" r="4"/>
+        <circle cx="464" cy="200" r="4"/>
+    </g>
+    <rect width="600" height="400" fill="url(#v11)"/>
+</svg>
