@@ -160,6 +160,7 @@ class Booking extends Model
                        c.email AS customer_email,
                        p.name  AS pitch_name,
                        p.type  AS pitch_type,
+                       p.address AS pitch_address,
                        p.price_per_hour,
                        u.full_name AS creator_name
                 FROM {$this->table} b
@@ -1009,6 +1010,59 @@ class Booking extends Model
     }
 
     /**
+     * Đánh dấu đã gửi email xác nhận đặt cọc thành công cho đơn.
+     * Đặt email_sent_at để chống gửi trùng và xoá lỗi gửi trước đó (nếu có).
+     */
+    public function markDepositEmailSent(int $bookingId): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET email_sent_at = NOW(), email_send_error = NULL
+             WHERE id = ? AND email_sent_at IS NULL",
+            [$bookingId]
+        );
+    }
+
+    /**
+     * Ghi nhận thất bại khi gửi email: tăng số lần thử và lưu thông báo lỗi.
+     * Không đụng tới trạng thái thanh toán để không làm sai dữ liệu giao dịch.
+     */
+    public function markDepositEmailFailed(int $bookingId, string $error): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET email_send_attempts = email_send_attempts + 1, email_send_error = ?
+             WHERE id = ? AND email_sent_at IS NULL",
+            [mb_substr($error, 0, 500), $bookingId]
+        );
+    }
+
+    /**
+     * Danh sách id đơn cần gửi lại email xác nhận cọc:
+     * đã có tiền cọc/thanh toán, chưa gửi thành công và chưa vượt quá số lần thử.
+     *
+     * @return int[]
+     */
+    public function findPendingDepositEmailIds(int $limit = 30, int $maxAttempts = 5): array
+    {
+        $limit = max(1, $limit);
+        $maxAttempts = max(1, $maxAttempts);
+
+        return array_map(
+            'intval',
+            $this->connection->executeQuery(
+                "SELECT id FROM {$this->table}
+                 WHERE email_sent_at IS NULL
+                   AND payment_status IN (?, ?, ?)
+                   AND email_send_attempts < ?
+                 ORDER BY id DESC
+                 LIMIT {$limit}",
+                [self::PAY_DEPOSIT, self::PAY_PARTIAL, self::PAY_PAID, $maxAttempts]
+            )->fetchFirstColumn()
+        );
+    }
+
+    /**
      * Thống kê tổng hợp theo các series_id (dùng để gộp gói đặt tháng thành 1 dòng ở admin).
      * Trả về map: series_id => [count, min_date, max_date, total_price, paid_amount, deposit].
      */
@@ -1114,7 +1168,11 @@ class Booking extends Model
                     WHERE series_id IS NOT NULL
                     GROUP BY series_id
                 ) b ON b.series_id = s.id
-                LEFT JOIN customers c ON c.id = s.customer_id
+                LEFT JOIN (
+                    SELECT id, MAX(name) AS name, MAX(phone) AS phone
+                    FROM customers
+                    GROUP BY id
+                ) c ON c.id = s.customer_id
                 LEFT JOIN pitches p ON p.id = s.pitch_id";
         if ($where) {
             $sql .= ' WHERE ' . implode(' AND ', $where);
@@ -1122,6 +1180,37 @@ class Booking extends Model
         $sql .= ' ORDER BY s.booking_month DESC, s.created_at DESC, s.id DESC';
 
         return $this->connection->executeQuery($sql, $params)->fetchAllAssociative();
+    }
+
+    public function monthlySeriesCheckInHistory(int $seriesId): ?array
+    {
+        $series = $this->connection->executeQuery(
+            "SELECT s.id AS series_id, s.booking_month, s.court_number,
+                    c.name AS customer_name, c.phone AS customer_phone,
+                    p.name AS pitch_name
+             FROM booking_series s
+             LEFT JOIN customers c ON c.id = s.customer_id
+             LEFT JOIN pitches p ON p.id = s.pitch_id
+             WHERE s.id = ?
+             LIMIT 1",
+            [$seriesId]
+        )->fetchAssociative();
+
+        if (!$series) {
+            return null;
+        }
+
+        $series['sessions'] = $this->connection->executeQuery(
+            "SELECT b.id, b.booking_date, b.start_time, b.end_time, b.status,
+                    b.checked_in_at, staff.full_name AS checkin_staff_name
+             FROM {$this->table} b
+             LEFT JOIN users staff ON staff.id = b.checked_in_by
+             WHERE b.series_id = ?
+             ORDER BY b.booking_date ASC, b.start_time ASC, b.id ASC",
+            [$seriesId]
+        )->fetchAllAssociative();
+
+        return $series;
     }
 
     /**

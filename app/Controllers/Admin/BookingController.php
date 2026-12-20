@@ -150,6 +150,86 @@ class BookingController extends Controller
         ]);
     }
 
+    public function monthlyCheckInHistory($seriesId)
+    {
+        if (!$this->user->canAccessAdmin()) {
+            setFlash('error', 'Bạn không có quyền xem lịch sử check-in.');
+            redirect('admin/dashboard');
+            return;
+        }
+
+        $history = $this->booking->monthlySeriesCheckInHistory((int)$seriesId);
+        if (!$history) {
+            setFlash('error', 'Không tìm thấy gói đặt sân tháng.');
+            redirect('admin/monthly-bookings');
+            return;
+        }
+
+        $date = trim((string)($_GET['date'] ?? ''));
+        if ($date !== '') {
+            $dateParts = explode('-', $date);
+            $validDate = count($dateParts) === 3
+                && ctype_digit(implode('', $dateParts))
+                && checkdate((int)$dateParts[1], (int)$dateParts[2], (int)$dateParts[0])
+                && $date === sprintf(
+                    '%04d-%02d-%02d',
+                    (int)$dateParts[0],
+                    (int)$dateParts[1],
+                    (int)$dateParts[2]
+                );
+            if (!$validDate) {
+                $date = '';
+                setFlash('error', 'Ngày lọc không hợp lệ. Đang hiển thị toàn bộ lịch.');
+            }
+        }
+
+        $today = date('Y-m-d');
+        foreach ($history['sessions'] as &$session) {
+            if (!empty($session['checked_in_at'])
+                || in_array($session['status'], [Booking::STATUS_IN_PROGRESS, Booking::STATUS_COMPLETED], true)) {
+                $session['attendance_label'] = 'Đã check-in';
+                $session['attendance_color'] = 'success';
+            } elseif ($session['status'] === Booking::STATUS_CANCELLED) {
+                $session['attendance_label'] = 'Đã hủy';
+                $session['attendance_color'] = 'secondary';
+            } elseif ($session['booking_date'] < $today
+                && $session['status'] === Booking::STATUS_CONFIRMED) {
+                $session['attendance_label'] = 'Không check-in';
+                $session['attendance_color'] = 'danger';
+            } elseif ($session['booking_date'] < $today) {
+                $session['attendance_label'] = 'Chưa xác nhận';
+                $session['attendance_color'] = 'warning';
+            } elseif ($session['booking_date'] === $today
+                && $session['status'] === Booking::STATUS_CONFIRMED) {
+                $session['attendance_label'] = 'Chưa check-in';
+                $session['attendance_color'] = 'warning';
+            } elseif ($session['status'] === Booking::STATUS_PENDING) {
+                $session['attendance_label'] = 'Chờ xác nhận';
+                $session['attendance_color'] = 'warning';
+            } else {
+                $session['attendance_label'] = 'Chưa đến ngày';
+                $session['attendance_color'] = 'info';
+            }
+        }
+        unset($session);
+
+        $sessions = $date === ''
+            ? $history['sessions']
+            : array_values(array_filter(
+                $history['sessions'],
+                static fn (array $session): bool => $session['booking_date'] === $date
+            ));
+
+        return view('admin.bookings.monthly_checkin_history', [
+            'history' => $history,
+            'sessions' => $sessions,
+            'date' => $date,
+            'success' => getFlash('success'),
+            'error' => getFlash('error'),
+            'currentUser' => $this->currentUser(),
+        ]);
+    }
+
     public function serviceRequests()
     {
         return view('admin.bookings.service_requests', [
@@ -415,6 +495,11 @@ class BookingController extends Controller
         }
 
         $message = 'Đơn đã được hủy';
+        $this->sendBookingStatusEmail(
+            (int)$request['booking_id'],
+            Booking::STATUS_CANCELLED,
+            'Khách yêu cầu hủy: ' . $request['request_reason']
+        );
         $this->cancellationRequest->setStatus((int)$id, 'approved', null, $message);
         $this->notifyCancellationStatus(
             $request,
@@ -487,6 +572,30 @@ class BookingController extends Controller
         }
     }
 
+    private function sendBookingStatusEmail(int $bookingId, string $status, ?string $reason = null): void
+    {
+        try {
+            (new BookingNotifier())->notifyStatusChanged($bookingId, $status, $reason);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email cập nhật trạng thái cho đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
+    private function sendBookingCreatedEmail(int $bookingId): void
+    {
+        try {
+            (new BookingNotifier())->notifyCreated($bookingId);
+        } catch (\Throwable $e) {
+            error_log(
+                'Admin BookingController: không gửi được email thông báo tạo đơn #' . $bookingId
+                . ': ' . $e->getMessage()
+            );
+        }
+    }
+
     /* ============================================================
      *  DASHBOARD - THỐNG KÊ TỔNG QUAN
      * ============================================================ */
@@ -505,11 +614,33 @@ class BookingController extends Controller
         $revenueToday   = $this->booking->todayRevenue();
         $totalRevenue   = $this->booking->revenue();
         $period = $_GET['period'] ?? 'day';
-        if (!in_array($period, ['day', 'week', 'month'], true)) {
+        if (!in_array($period, ['day', 'week', 'month', 'range'], true)) {
             $period = 'day';
         }
+        $periodDays = 2;
 
-        if ($period === 'week') {
+        if ($period === 'range') {
+            $requestedDate = $_GET['date'] ?? '';
+            $rangeStart = is_string($requestedDate)
+                ? \DateTimeImmutable::createFromFormat('!Y-m-d', $requestedDate)
+                : false;
+            $dateErrors = \DateTimeImmutable::getLastErrors();
+            if (
+                !$rangeStart
+                || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+                || $rangeStart->format('Y-m-d') !== $requestedDate
+            ) {
+                $rangeStart = new \DateTimeImmutable($today);
+            }
+
+            $requestedDays = filter_var($_GET['days'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 2, 'max_range' => 31],
+            ]);
+            $periodDays = $requestedDays === false ? 2 : $requestedDays;
+            $periodFrom = $rangeStart->format('Y-m-d');
+            $periodTo = $rangeStart->modify('+' . ($periodDays - 1) . ' days')->format('Y-m-d');
+            $periodLabel = $periodDays . ' ngày liên tiếp';
+        } elseif ($period === 'week') {
             $anchorDate = !empty($_GET['date']) && strtotime($_GET['date']) !== false
                 ? date('Y-m-d', strtotime($_GET['date']))
                 : $today;
@@ -570,6 +701,7 @@ class BookingController extends Controller
             'totalBooked'     => $revenueToday['total_booked'],
             'allTimeRevenue'  => $totalRevenue,
             'period'          => $period,
+            'periodDays'      => $periodDays,
             'periodLabel'     => $periodLabel,
             'periodFrom'      => $periodFrom,
             'periodTo'        => $periodTo,
@@ -1100,6 +1232,8 @@ class BookingController extends Controller
             return;
         }
 
+        $this->sendBookingCreatedEmail((int)$result['id']);
+
         // Nếu quản trị tạo đơn đã ghi nhận đủ tiền cọc thì gửi email xác nhận thanh toán.
         if ($deposit > 0 && $paid >= $deposit) {
             $this->sendDepositConfirmationEmail((int)$result['id']);
@@ -1361,6 +1495,7 @@ class BookingController extends Controller
                 redirect('admin/bookings/' . $id . '/cancel');
                 return;
             }
+            $this->sendBookingStatusEmail((int)$id, Booking::STATUS_CANCELLED, $reason);
             setFlash('success', 'Lịch đặt #' . $id . ' đã được hủy');
             redirect('admin/bookings/' . $id);
             return;
@@ -1424,11 +1559,16 @@ class BookingController extends Controller
             redirect('admin/bookings');
             return;
         }
+        $bookingBefore = $this->booking->find((int)$id);
+        $previousStatus = $bookingBefore['status'] ?? null;
         $res = $this->booking->changeStatus((int)$id, $target);
         if (!$res['success']) {
             setFlash('error', $res['error']);
         } else {
             setFlash('success', $msg);
+            if ($previousStatus !== $target) {
+                $this->sendBookingStatusEmail((int)$id, $target);
+            }
             if ($target === Booking::STATUS_CONFIRMED || $target === Booking::STATUS_COMPLETED) {
                 $isCompleted = $target === Booking::STATUS_COMPLETED;
                 $this->notification->createForBookingOwner(
@@ -1512,6 +1652,8 @@ class BookingController extends Controller
             setFlash('error', $res['error']);
         } else {
             setFlash('success', 'Thanh toán ' . formatMoney($amount) . ' thành công');
+            // Ghi nhận tiền cọc/thanh toán thành công -> gửi email xác nhận (idempotent, không gửi trùng).
+            $this->sendDepositConfirmationEmail((int)$id);
         }
         redirect('admin/bookings/' . $id);
     }

@@ -3,9 +3,6 @@
 @section('content')
 <?php
 $resetUrl = route('admin/monthly-bookings');
-$remaining = static function ($total, $paid) {
-    return max(0, (float)$total - (float)$paid);
-};
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
@@ -59,9 +56,7 @@ $remaining = static function ($total, $paid) {
                             <th>Tháng / thời gian</th>
                             <th>Lịch định kỳ</th>
                             <th class="text-end">Tổng tiền</th>
-                            <th class="text-end">Đã thanh toán</th>
-                            <th>Thanh toán</th>
-                            <th class="text-end">Thao tác</th>
+                            <th class="text-center">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -104,16 +99,13 @@ $remaining = static function ($total, $paid) {
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end text-nowrap fw-semibold"><?php echo formatMoney($item['total_price']); ?></td>
-                                <td class="text-end text-nowrap text-success"><?php echo formatMoney($item['paid_amount']); ?></td>
-                                <td class="text-nowrap">
-                                    <?php echo paymentStatusBadge($item['payment_status']); ?>
-                                    <small class="d-block text-muted">
-                                        Còn <?php echo formatMoney($remaining($item['total_price'], $item['paid_amount'])); ?>
-                                    </small>
-                                </td>
                                 <td class="text-end text-nowrap">
-                                    <a class="btn btn-sm btn-outline-primary"
-                                       href="<?php echo route('admin/bookings/' . (int)$item['first_booking_id']); ?>">Chi tiết gói</a>
+                                    <div class="d-flex justify-content-end gap-1">
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           href="<?php echo route('admin/bookings/' . (int)$item['first_booking_id']); ?>">Chi tiết gói</a>
+                                        <a class="btn btn-sm btn-outline-success"
+                                           href="<?php echo route('admin/monthly-bookings/' . $seriesId . '/checkin-history'); ?>">Lịch sử check-in</a>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

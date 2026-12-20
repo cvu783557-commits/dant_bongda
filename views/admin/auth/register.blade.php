@@ -29,7 +29,7 @@
                     <img class="img-fluid mb-3" src="<?php echo route('site-logo'); ?>" alt="Ball247"
                          style="width: 220px;">
                     <h3 class="fw-bold mb-1">Đăng ký tài khoản</h3>
-                    <p class="text-muted mb-0">Đăng ký xong là có thể đăng nhập ngay với quyền USER.</p>
+                    <p class="text-muted mb-0">Xác thực email để đặt sân và nhận thông báo.</p>
                 </div>
 
                 <?php if ($success): ?><div class="alert alert-success" role="alert"><?php echo e($success); ?></div><?php endif; ?>
@@ -56,7 +56,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold" for="email">Email</label>
-                        <input id="email" name="email" type="email" class="form-control" maxlength="100"
+                        <input id="email" name="email" type="email" class="form-control" maxlength="100" required
                                value="<?php echo e($old['email'] ?? ''); ?>" autocomplete="email">
                     </div>
                     <div class="mb-3">

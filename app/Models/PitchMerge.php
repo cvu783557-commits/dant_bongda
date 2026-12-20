@@ -125,6 +125,7 @@ class PitchMerge extends Model
 
     public function create(array $data, int $createdBy, ?int $reservedForUserId = null): array
     {
+<<<<<<< HEAD
         $rawPitchIds = $data['pitch_ids'] ?? [];
 
 if (!is_array($rawPitchIds)) {
@@ -160,6 +161,21 @@ $pitchIds = array_values(array_unique(array_map(
     static fn ($key) => (int)substr($key, 0, strpos($key, ':')),
     $componentKeys
 )));
+=======
+        $componentKeys = array_values(array_unique(array_map(
+            static function ($value) {
+                if (is_string($value) && preg_match('/^(\d+):(\d+)$/', $value, $matches)) {
+                    return (int)$matches[1] . ':' . (int)$matches[2];
+                }
+                return (string)(is_scalar($value) ? (int)$value : 0) . ':1';
+            },
+            $data['pitch_ids'] ?? []
+        )));
+        $pitchIds = array_values(array_unique(array_map(
+            static fn ($key) => (int)substr($key, 0, strpos($key, ':')),
+            $componentKeys
+        )));
+>>>>>>> origin/main
         if (count($componentKeys) < 2) {
             return ['success' => false, 'error' => 'Chọn ít nhất hai sân để ghép.'];
         }

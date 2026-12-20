@@ -63,6 +63,97 @@ class User extends Model
         );
     }
 
+    public function emailExists(string $email, ?int $exceptUserId = null): bool
+    {
+        $sql = "SELECT 1 FROM {$this->table}
+                WHERE (LOWER(email) = LOWER(?) OR LOWER(pending_email) = LOWER(?))";
+        $params = [$email, $email];
+        if ($exceptUserId !== null) {
+            $sql .= " AND id <> ?";
+            $params[] = $exceptUserId;
+        }
+
+        return (bool)$this->connection->fetchOne($sql . ' LIMIT 1', $params);
+    }
+
+    public function setPendingEmailVerification(int $id, string $email, string $tokenHash): void
+    {
+        $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET pending_email = ?, email_verification_token_hash = ?,
+                 email_verification_expires_at = DATE_ADD(NOW(), INTERVAL 24 HOUR),
+                 email_verification_sent_at = NOW(), updated_at = NOW()
+             WHERE id = ?",
+            [trim($email), $tokenHash, $id]
+        );
+    }
+
+    public function isEmailVerified(int $id): bool
+    {
+        return (bool)$this->connection->fetchOne(
+            "SELECT 1 FROM {$this->table}
+             WHERE id = ? AND email IS NOT NULL AND email <> '' AND email_verified_at IS NOT NULL",
+            [$id]
+        );
+    }
+
+    public function emailVerificationResendWait(int $id): int
+    {
+        $sentAt = $this->connection->fetchOne(
+            "SELECT email_verification_sent_at FROM {$this->table} WHERE id = ?",
+            [$id]
+        );
+        if (!$sentAt) {
+            return 0;
+        }
+
+        return max(0, 60 - (time() - strtotime((string)$sentAt)));
+    }
+
+    public function isEmailVerificationTokenValid(string $token): bool
+    {
+        return (bool)$this->connection->fetchOne(
+            "SELECT 1 FROM {$this->table}
+             WHERE email_verification_token_hash = ? AND email_verification_expires_at > NOW()",
+            [hash('sha256', $token)]
+        );
+    }
+
+    public function verifyEmailToken(string $token): bool
+    {
+        $this->connection->beginTransaction();
+        try {
+            $user = $this->connection->executeQuery(
+                "SELECT id, pending_email FROM {$this->table}
+                 WHERE email_verification_token_hash = ?
+                   AND email_verification_expires_at > NOW()
+                 LIMIT 1 FOR UPDATE",
+                [hash('sha256', $token)]
+            )->fetchAssociative();
+            if (!$user || empty($user['pending_email'])) {
+                $this->connection->rollBack();
+                return false;
+            }
+
+            $this->connection->executeStatement(
+                "UPDATE {$this->table}
+                 SET email = pending_email, email_verified_at = NOW(), pending_email = NULL,
+                     email_verification_token_hash = NULL, email_verification_expires_at = NULL,
+                     email_verification_sent_at = NULL, updated_at = NOW()
+                 WHERE id = ?",
+                [(int)$user['id']]
+            );
+            $this->connection->commit();
+
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     public function updateAccess($id, $role, $status)
     {
         if (!in_array($role, ['ADMIN', 'USER'], true)
