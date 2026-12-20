@@ -48,6 +48,27 @@
                 </tr>
                 <?php endif; ?>
             </table>
+
+            <?php if (!empty($qrImageUrl) && $statusLabel === 'Đã xác nhận'): ?>
+            <div style="margin-top:24px;padding:18px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;text-align:center;">
+                <div style="font-size:15px;font-weight:700;color:#1d4ed8;margin-bottom:10px;">
+                    Mã QR check-in
+                </div>
+                <img src="<?php echo e($qrImageUrl); ?>"
+                     alt="QR check-in đặt sân"
+                     width="300"
+                     height="300"
+                     style="display:block;width:300px;height:300px;max-width:100%;margin:0 auto;">
+                <p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:#475569;">
+                    Vui lòng lưu hoặc chụp màn hình mã QR này. Khi đến sân, nhân viên sẽ quét mã để check-in cho đơn đặt sân.
+                </p>
+                <?php if (!empty($qrPayload)): ?>
+                <div style="margin-top:8px;font-size:11px;color:#94a3b8;word-break:break-all;">
+                    <?php echo e($qrPayload); ?>
+                </div>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
         </div>
 
         <div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:18px 28px;font-size:12px;color:#6b7280;text-align:center;">

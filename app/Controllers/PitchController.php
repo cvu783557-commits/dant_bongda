@@ -575,6 +575,17 @@ class PitchController extends Controller
         }
 
         $currentUser = $this->user->getActiveUser();
+        $old = is_array($_SESSION['old'] ?? null) ? $_SESSION['old'] : [];
+        foreach ([
+            'booking_mode',
+            'booking_start_date',
+            'booking_weekdays',
+            'booking_weekday_slots',
+        ] as $field) {
+            if (isset($_GET[$field])) {
+                $old[$field] = $_GET[$field];
+            }
+        }
         return view('pitches.show', [
             'pitch'         => $pitch,
             'merge'         => $merge,
@@ -599,7 +610,7 @@ class PitchController extends Controller
             'bookingStartDate' => $date >= date('Y-m-d') ? $date : date('Y-m-d'),
             'success'       => $success,
             'error'         => $error,
-            'old'           => $_SESSION['old'] ?? [],
+            'old'           => $old,
             'timePrices'    => $timePrices,
             'currentUser'   => $currentUser,
             'notificationCount' => ($currentUser['role'] ?? '') === 'USER'
