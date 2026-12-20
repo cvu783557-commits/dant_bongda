@@ -179,11 +179,37 @@ class BookingNotifier
             }
 
             $statusReason = $status === Booking::STATUS_CANCELLED ? trim((string)$reason) : '';
+            $qrPayload = null;
+            $qrImageUrl = null;
+            if ($status === Booking::STATUS_CONFIRMED) {
+                $creatorId = (int)($booking['created_by'] ?? 0);
+                $checkInToken = null;
+                if (!empty($booking['series_id'])) {
+                    $checkInToken = $this->booking->getOrCreateSeriesCheckInToken(
+                        (int)$booking['series_id'],
+                        $creatorId
+                    );
+                } elseif ($creatorId > 0) {
+                    $checkInToken = $this->booking->getOrCreateCheckInToken(
+                        (int)$booking['id'],
+                        $creatorId
+                    );
+                }
+
+                if ($checkInToken !== null) {
+                    $qrPayload = 'BALL247-CHECKIN:' . $checkInToken;
+                    $qrImageUrl = 'https://api.qrserver.com/v1/create-qr-code/'
+                        . '?size=300x300&margin=12&data=' . rawurlencode($qrPayload);
+                }
+            }
+
             $html = $this->blade->run('emails.booking_status_changed', [
                 'booking' => $booking,
                 'statusLabel' => $statusLabels[$status],
                 'statusMessage' => $statusMessages[$status],
                 'reason' => $statusReason,
+                'qrPayload' => $qrPayload,
+                'qrImageUrl' => $qrImageUrl,
                 'siteName' => $this->siteName(),
                 'hotline' => $this->hotline(),
             ]);

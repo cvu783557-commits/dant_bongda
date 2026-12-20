@@ -1450,7 +1450,27 @@ class Booking extends Model
             $sqlParts[] = "paid_amount = ?";     $params[] = $paid;
             if (isset($data['payment_method'])) { $sqlParts[] = "payment_method = ?"; $params[] = $data['payment_method']; }
             $sqlParts[] = "payment_status = ?";  $params[] = $payStatus;
-            if (isset($data['status']))         { $sqlParts[] = "status = ?";          $params[] = $data['status']; }
+            if (isset($data['status'])) {
+                $sqlParts[] = "status = ?";
+                $params[] = $data['status'];
+                if ($data['status'] === self::STATUS_CONFIRMED && $date >= date('Y-m-d')) {
+                    $checkInToken = !empty($booking['checkin_token'])
+                        ? (string)$booking['checkin_token']
+                        : bin2hex(random_bytes(32));
+                    $sqlParts[] = "checkin_token = ?";
+                    $params[] = $checkInToken;
+
+                    if (!empty($booking['series_id'])) {
+                        $seriesToken = bin2hex(random_bytes(32));
+                        $this->connection->executeStatement(
+                            "UPDATE booking_series
+                             SET checkin_token = COALESCE(checkin_token, ?)
+                             WHERE id = ?",
+                            [$seriesToken, (int)$booking['series_id']]
+                        );
+                    }
+                }
+            }
             if (isset($data['note']))           { $sqlParts[] = "note = ?";            $params[] = trim($data['note']); }
             if (array_key_exists('cancellation_reason', $data)) {
                 $sqlParts[] = "cancellation_reason = ?";
@@ -1916,6 +1936,13 @@ class Booking extends Model
                      SET status = ?, updated_at = NOW()
                      WHERE series_id = ? AND status = ?",
                     [$newStatus, $seriesId, self::STATUS_PENDING]
+                );
+                $seriesToken = bin2hex(random_bytes(32));
+                $this->connection->executeStatement(
+                    "UPDATE booking_series
+                     SET checkin_token = COALESCE(checkin_token, ?)
+                     WHERE id = ?",
+                    [$seriesToken, $seriesId]
                 );
                 $this->connection->commit();
                 return ['success' => true];

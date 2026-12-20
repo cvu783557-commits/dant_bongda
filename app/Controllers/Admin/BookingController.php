@@ -1448,6 +1448,10 @@ class BookingController extends Controller
             return;
         }
 
+        if (!empty($update['status']) && $booking['status'] !== $update['status']) {
+            $this->sendBookingStatusEmail((int)$id, $update['status']);
+        }
+
         // Nếu quản trị vừa xác nhận tiền cọc (paid_amount >= deposit) và trước đó chưa đủ cọc
         // thì gửi email xác nhận thanh toán cho khách + quản trị.
         $oldPaid = (float)$booking['paid_amount'];
