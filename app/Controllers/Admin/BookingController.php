@@ -926,13 +926,23 @@ class BookingController extends Controller
         }
 
         $token = $_POST['checkin_token'] ?? '';
-        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/i', $token)) {
+        if (!is_string($token)) {
             setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
             redirect('admin/check-in');
             return;
         }
 
+        $token = trim($token);
+        if (preg_match('/^BALL247-CHECKIN:([a-f0-9]{64})$/i', $token, $matches)) {
+            $token = $matches[1];
+        }
         $token = strtolower($token);
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
+            redirect('admin/check-in');
+            return;
+        }
+
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
             setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
