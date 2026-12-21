@@ -181,6 +181,7 @@ class BookingNotifier
             $statusReason = $status === Booking::STATUS_CANCELLED ? trim((string)$reason) : '';
             $qrPayload = null;
             $qrImageUrl = null;
+            $qrAttachments = [];
             if ($status === Booking::STATUS_CONFIRMED) {
                 $creatorId = (int)($booking['created_by'] ?? 0);
                 $checkInToken = null;
@@ -193,8 +194,14 @@ class BookingNotifier
 
                 if ($checkInToken !== null) {
                     $qrPayload = 'BALL247-CHECKIN:' . $checkInToken;
-                    $qrImageUrl = 'https://api.qrserver.com/v1/create-qr-code/'
-                        . '?size=400x400&margin=12&data=' . rawurlencode($qrPayload);
+                    $cid = 'ball247-checkin-' . (int)$booking['id'];
+                    $qrImageUrl = 'cid:' . $cid;
+                    $qrAttachment = $this->downloadQrAttachment($qrPayload, $cid);
+                    if ($qrAttachment !== null) {
+                        $qrAttachments[] = $qrAttachment;
+                    } else {
+                        $qrImageUrl = null;
+                    }
                 }
             }
 
@@ -216,7 +223,8 @@ class BookingNotifier
                 (string)($booking['customer_name'] ?? ''),
                 $bookingId,
                 [],
-                false
+                false,
+                $qrAttachments
             );
         } catch (\Throwable $e) {
             $this->log('Lỗi gửi email cập nhật trạng thái đơn #' . $bookingId . ': ' . $e->getMessage());
@@ -298,6 +306,32 @@ class BookingNotifier
      *
      * @param string[] $cc
      */
+    private function downloadQrAttachment(string $payload, string $cid): ?array
+    {
+        $url = 'https://api.qrserver.com/v1/create-qr-code/'
+            . '?size=400x400&format=png&margin=12&data=' . rawurlencode($payload);
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'timeout' => 5,
+                'header' => "Accept: image/png\r\nUser-Agent: Ball247-App\r\n",
+            ],
+        ]);
+        $bytes = @file_get_contents($url, false, $context);
+        if (!is_string($bytes) || strlen($bytes) < 100
+            || substr($bytes, 0, 8) !== "\x89PNG\r\n\x1a\n") {
+            $this->log('Không tải được ảnh QR check-in để nhúng vào email.');
+            return null;
+        }
+
+        return [
+            'filename' => 'checkin-' . substr($cid, strlen('ball247-checkin-')) . '.png',
+            'cid' => $cid,
+            'mime' => 'image/png',
+            'content' => $bytes,
+        ];
+    }
+
     private function dispatch(
         string $recipient,
         string $subject,
@@ -305,7 +339,8 @@ class BookingNotifier
         string $customerName,
         int $bookingId,
         array $cc = [],
-        bool $trackDeposit = true
+        bool $trackDeposit = true,
+        array $attachments = []
     ): bool {
         $admin = $this->adminRecipient();
         if ($admin !== null && strcasecmp($admin, $recipient) !== 0) {
@@ -318,7 +353,8 @@ class BookingNotifier
             $html,
             $customerName !== '' ? $customerName : null,
             $cc,
-            $this->replyTo()
+            $this->replyTo(),
+            $attachments
         );
 
         if ($result['success']) {

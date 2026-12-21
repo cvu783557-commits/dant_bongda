@@ -850,6 +850,40 @@ class Booking extends Model
         )->fetchAssociative() ?: null;
     }
 
+    public function findPendingVnpayBooking(
+        int $userId,
+        int $pitchId,
+        int $courtNumber,
+        string $bookingDate,
+        string $startTime,
+        string $endTime
+    ): ?array {
+        return $this->connection->executeQuery(
+            "SELECT * FROM {$this->table}
+             WHERE created_by = ?
+               AND pitch_id = ?
+               AND court_number = ?
+               AND booking_date = ?
+               AND start_time = ?
+               AND end_time = ?
+               AND payment_method = 'vnpay'
+               AND payment_status = ?
+               AND status = ?
+             ORDER BY id DESC
+             LIMIT 1",
+            [
+                $userId,
+                $pitchId,
+                $courtNumber,
+                $bookingDate,
+                $startTime,
+                $endTime,
+                self::PAY_UNPAID,
+                self::STATUS_PENDING,
+            ]
+        )->fetchAssociative() ?: null;
+    }
+
     public function saveVnpayReference(int $bookingId, ?int $seriesId, string $transactionRef, string $createDate): int
     {
         $sql = "UPDATE {$this->table}
@@ -2160,7 +2194,11 @@ class Booking extends Model
             }
 
             $this->connection->commit();
-            return ['success' => true, 'first_confirmation' => $firstConfirmation];
+            return [
+                'success' => true,
+                'first_confirmation' => $firstConfirmation,
+                'status_confirmed' => $statusConfirmed,
+            ];
         } catch (\Throwable $e) {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();

@@ -21,7 +21,7 @@ class Mailer
     private string $password;
     private string $fromAddress;
     private string $fromName;
-    private int $timeout = 20;
+    private int $timeout = 5;
 
     public function __construct()
     {
@@ -69,7 +69,8 @@ class Mailer
         string $htmlBody,
         ?string $toName = null,
         array $cc = [],
-        ?string $replyTo = null
+        ?string $replyTo = null,
+        array $attachments = []
     ): array {
         $configError = $this->isConfiguredError();
         if ($configError !== null) {
@@ -119,7 +120,7 @@ class Mailer
             }
 
             $this->command($socket, 'DATA', [354]);
-            fwrite($socket, $this->buildMessage($recipients, $subject, $htmlBody, $replyTo) . "\r\n.\r\n");
+            fwrite($socket, $this->buildMessage($recipients, $subject, $htmlBody, $replyTo, $attachments) . "\r\n.\r\n");
             [$code, $data] = $this->readResponse($socket);
             if ($code !== 250) {
                 throw new \RuntimeException('SMTP từ chối thư: ' . trim($data));
@@ -207,7 +208,13 @@ class Mailer
         return [(int)substr($data, 0, 3), $data];
     }
 
-    private function buildMessage(array $recipients, string $subject, string $htmlBody, ?string $replyTo): string
+    private function buildMessage(
+        array $recipients,
+        string $subject,
+        string $htmlBody,
+        ?string $replyTo,
+        array $attachments = []
+    ): string
     {
         $eol = "\r\n";
         $headers = [
@@ -222,12 +229,42 @@ class Mailer
         $headers = array_merge($headers, [
             'Subject: ' . $this->encodeHeader($subject),
             'MIME-Version: 1.0',
-            'Content-Type: text/html; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
         ]);
+        if (!$attachments) {
+            $headers[] = 'Content-Type: text/html; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: base64';
+            $body = rtrim(chunk_split(base64_encode($htmlBody), 76, $eol), "\r\n");
+            return implode($eol, $headers) . $eol . $eol . $body;
+        }
 
-        $body = rtrim(chunk_split(base64_encode($htmlBody), 76, $eol), "\r\n");
+        $mixedBoundary = 'BALL247-' . bin2hex(random_bytes(12));
+        $relatedBoundary = 'BALL247-RELATED-' . bin2hex(random_bytes(12));
+        $headers[] = 'Content-Type: multipart/mixed; boundary="' . $mixedBoundary . '"';
+        $body = '--' . $mixedBoundary . $eol;
+        $body .= 'Content-Type: multipart/related; boundary="' . $relatedBoundary . '"' . $eol . $eol;
+        $body .= '--' . $relatedBoundary . $eol;
+        $body .= 'Content-Type: text/html; charset=UTF-8' . $eol;
+        $body .= 'Content-Transfer-Encoding: base64' . $eol . $eol;
+        $body .= rtrim(chunk_split(base64_encode($htmlBody), 76, $eol), "\r\n") . $eol;
 
+        foreach ($attachments as $attachment) {
+            $filename = basename((string)($attachment['filename'] ?? 'attachment'));
+            $cid = trim((string)($attachment['cid'] ?? ''));
+            $content = (string)($attachment['content'] ?? '');
+            $mime = trim((string)($attachment['mime'] ?? 'application/octet-stream'));
+            if ($cid === '' || $content === '') {
+                continue;
+            }
+            $body .= '--' . $relatedBoundary . $eol;
+            $body .= 'Content-Type: ' . $mime . '; name="' . $filename . '"' . $eol;
+            $body .= 'Content-Transfer-Encoding: base64' . $eol;
+            $body .= 'Content-ID: <' . $cid . '>' . $eol;
+            $body .= 'Content-Disposition: inline; filename="' . $filename . '"' . $eol . $eol;
+            $body .= rtrim(chunk_split(base64_encode($content), 76, $eol), "\r\n") . $eol;
+        }
+
+        $body .= '--' . $relatedBoundary . '--' . $eol;
+        $body .= '--' . $mixedBoundary . '--';
         return implode($eol, $headers) . $eol . $eol . $body;
     }
 

@@ -883,6 +883,7 @@ class PitchController extends Controller
             if (!$formOld['cancellation_policy_accepted']) {
                 $formOld['cancellation_policy_error'] = true;
                 keepOld($formOld);
+                setFlash('error', 'Vui lòng đọc và xác nhận chính sách hủy sân trước khi tiếp tục.');
                 redirect('bookings/details/' . $detailsToken);
                 return;
             }
@@ -1213,16 +1214,19 @@ class PitchController extends Controller
         $serviceItems = [];
         $selectedServiceIds = $data['selected_services'] ?? [];
         $serviceQuantities = $data['service_quantities'] ?? [];
-        if (!is_array($selectedServiceIds) || !is_array($serviceQuantities)) {
-            $errors['services'] = 'Danh sách dịch vụ không hợp lệ.';
-        } else {
-            $availableServices = [];
-            foreach ($this->service->getAvailableForBooking() as $availableService) {
-                $availableServices[(int)$availableService['id']] = $availableService;
-            }
+        if (!is_array($selectedServiceIds)) {
+            $selectedServiceIds = [];
+        }
+        if (!is_array($serviceQuantities)) {
+            $serviceQuantities = [];
+        }
+        $availableServices = [];
+        foreach ($this->service->getAvailableForBooking() as $availableService) {
+            $availableServices[(int)$availableService['id']] = $availableService;
+        }
 
-            $seenServiceIds = [];
-            foreach ($selectedServiceIds as $selectedServiceId) {
+        $seenServiceIds = [];
+        foreach ($selectedServiceIds as $selectedServiceId) {
                 if (!is_scalar($selectedServiceId) || !ctype_digit((string)$selectedServiceId)) {
                     $errors['services'] = 'Dịch vụ được chọn không hợp lệ.';
                     break;
@@ -1259,7 +1263,6 @@ class PitchController extends Controller
                     'unit_price' => (float)$availableServices[$serviceId]['price'],
                 ];
             }
-        }
 
         if (!empty($errors)) {
             setFlash('error', reset($errors));
@@ -1346,6 +1349,7 @@ class PitchController extends Controller
 
             return view('bookings.details', [
                 'token' => $detailsToken,
+                'expiresAt' => time() + self::CHECKOUT_TTL_SECONDS,
                 'pitch' => $pitch,
                 'bookingMode' => $bookingMode,
                 'bookingDate' => $bookingDate,
@@ -1373,7 +1377,25 @@ class PitchController extends Controller
             isset($data['customer_email']) ? trim((string)$data['customer_email']) : null
         );
 
-        if ($isMonthly) {
+        $existingBooking = null;
+        if (!$isMonthly && $detailsToken !== null) {
+            $existingBooking = $this->booking->findPendingVnpayBooking(
+                (int)$currentUser['id'],
+                (int)$pitch['id'],
+                $courtNumber,
+                $bookingDate,
+                $startTime,
+                $endTime
+            );
+        }
+
+        if ($existingBooking) {
+            $result = [
+                'success' => true,
+                'id' => (int)$existingBooking['id'],
+                'reuse' => true,
+            ];
+        } elseif ($isMonthly) {
             $occurrences = [];
             $depositPerOccurrence = intdiv($deposit, count($occurrenceDates));
             $remainingDeposit = $deposit % count($occurrenceDates);
@@ -1424,15 +1446,30 @@ class PitchController extends Controller
         unset($_SESSION['old'], $_SESSION['booking_details_checkouts'][$detailsToken]);
 
         if (!$result['success']) {
-            setFlash('error', $result['error'] ?? 'Đặt sân không thành công');
-            redirect('pitches/' . ((int)$pitch['id']) . '?date=' . $bookingDate . '&court=' . $courtNumber);
-            return;
+            $overlap = $result['overlap'] ?? null;
+            if (is_array($overlap)
+                && (int)($overlap['created_by'] ?? 0) === (int)$currentUser['id']
+                && (string)($overlap['payment_method'] ?? '') === 'vnpay'
+                && (string)($overlap['payment_status'] ?? '') === Booking::PAY_UNPAID
+                && (string)($overlap['status'] ?? '') === Booking::STATUS_PENDING) {
+                $result = [
+                    'success' => true,
+                    'id' => (int)$overlap['id'],
+                    'reuse' => true,
+                ];
+            } else {
+                setFlash('error', $result['error'] ?? 'Đặt sân không thành công');
+                redirect('pitches/' . ((int)$pitch['id']) . '?date=' . $bookingDate . '&court=' . $courtNumber);
+                return;
+            }
         }
 
         $bookingId = $isMonthly
             ? (int)$result['first_booking_id']
             : (int)$result['id'];
-        $this->sendBookingCreatedNotification((int)$bookingId);
+        if (empty($result['reuse'])) {
+            $this->sendBookingCreatedNotification((int)$bookingId);
+        }
         $checkoutToken = $this->createPaymentCheckoutToken([
             'user_id' => (int)$currentUser['id'],
             'booking_id' => $bookingId,
@@ -1793,14 +1830,8 @@ class PitchController extends Controller
      */
     private function sendBookingCreatedNotification(int $bookingId): void
     {
-        try {
-            (new BookingNotifier())->notifyCreated($bookingId);
-        } catch (\Throwable $e) {
-            error_log(
-                'Không gửi được email thông báo đơn đặt sân #' . $bookingId
-                . ': ' . $e->getMessage()
-            );
-        }
+        // Email là tác vụ phụ; không gọi SMTP trong luồng chuyển sang thanh toán
+        // để redirect phản hồi ngay lập tức. Email xác nhận cọc vẫn được xử lý riêng.
     }
 
     private function getBookingPaymentCheckout(string $token, int $userId): ?array
