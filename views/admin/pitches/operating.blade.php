@@ -145,7 +145,7 @@
                                                         <div class="modal-dialog modal-dialog-centered modal-lg">
                                                             <div class="modal-content">
                                                                 <div class="modal-header">
-                                                                    <h5 class="modal-title">Thêm 1 giờ cho khách</h5>
+                                                                    <h5 class="modal-title">Thêm thời gian cho khách</h5>
                                                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                                                                 </div>
                                                                 <div class="modal-body">
@@ -157,25 +157,15 @@
                                                                         </div>
                                                                     </div>
 
-                                                                    <?php if (!empty($court['extension_quote']['success'])): ?>
-                                                                        <div class="mb-3">
-                                                                            <label class="form-label fw-semibold" for="minutes-<?php echo $modalId; ?>">Thời gian khách muốn thêm</label>
-                                                                            <select class="form-select extension-minutes" id="minutes-<?php echo $modalId; ?>">
-                                                                                <option value="30">30 phút</option>
-                                                                                <option value="60" selected>1 tiếng (60 phút)</option>
-                                                                                <option value="90">1 tiếng 30 phút</option>
-                                                                                <option value="120">2 tiếng (120 phút)</option>
-                                                                            </select>
-                                                                        </div>
-                                                                        <form method="POST" action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/extend'); ?>" class="mb-3">
-                                                                            <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
-                                                                            <input type="hidden" name="minutes" value="60" class="extension-minutes-value">
-                                                                            <button type="submit" class="btn btn-warning w-100">
-                                                                                Giữ sân hiện tại và thêm thời gian đã chọn
-                                                                            </button>
-                                                                        </form>
-                                                                    <?php endif; ?>
-
+                                                                    <div class="mb-3">
+                                                                        <label class="form-label fw-semibold" for="minutes-<?php echo $modalId; ?>">Thời gian khách muốn thêm</label>
+                                                                        <select class="form-select extension-minutes" id="minutes-<?php echo $modalId; ?>">
+                                                                            <option value="30">30 phút</option>
+                                                                            <option value="60" selected>1 tiếng (60 phút)</option>
+                                                                            <option value="90">1 tiếng 30 phút</option>
+                                                                            <option value="120">2 tiếng (120 phút)</option>
+                                                                        </select>
+                                                                    </div>
                                                                     <div class="border-top pt-3">
                                                                         <div class="fw-semibold mb-2">Chuyển sang sân trống cùng loại (<?php echo (int)$p['type']; ?> người)</div>
                                                                         <?php
