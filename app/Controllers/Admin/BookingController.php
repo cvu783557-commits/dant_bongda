@@ -1037,6 +1037,11 @@ class BookingController extends Controller
     {
         $canCheckIn = $booking['booking_date'] === date('Y-m-d')
             && $booking['status'] === Booking::STATUS_CONFIRMED
+            && in_array($booking['payment_status'], [
+                Booking::PAY_DEPOSIT,
+                Booking::PAY_PARTIAL,
+                Booking::PAY_PAID,
+            ], true)
             && $this->isWithinCheckInWindow($booking);
         $seriesDateRange = !empty($booking['series_id'])
             ? $this->booking->getSeriesDateRange((int)$booking['series_id'])

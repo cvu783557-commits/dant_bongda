@@ -54,6 +54,7 @@ $router->get('/my-account', PitchController::class . '@myAccount');
 $router->get('/my-bookings', PitchController::class . '@myBookings');
 $router->get('/pitches/book-11', PitchMergeRequestController::class . '@index');
 $router->post('/pitches/book-11', PitchMergeRequestController::class . '@store');
+$router->post('/pitches/book-11/(\d+)/checkout', PitchController::class . '@bookMatchedMergeRequest');
 $router->get('/pitches/request-11', PitchMergeRequestController::class . '@index');
 $router->post('/pitches/request-11', PitchMergeRequestController::class . '@store');
 $router->post('/my-bookings/(\d+)/cancel-request', PitchController::class . '@requestCancellation');

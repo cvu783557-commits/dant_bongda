@@ -93,6 +93,11 @@
                             <?php endif; ?>
                         </div>
                         <?php if ($booking['status'] === \App\Models\Booking::STATUS_CONFIRMED
+                            && in_array($booking['payment_status'], [
+                                \App\Models\Booking::PAY_DEPOSIT,
+                                \App\Models\Booking::PAY_PARTIAL,
+                                \App\Models\Booking::PAY_PAID,
+                            ], true)
                             && $booking['booking_date'] >= date('Y-m-d')): ?>
                             <?php if (!empty($booking['checkin_token'])): ?>
                                 <div class="alert alert-success mb-3">
@@ -128,9 +133,11 @@
                                     Không tạo được mã QR check-in cho đơn này. Vui lòng tải lại trang hoặc liên hệ nhân viên.
                                 </div>
                             <?php endif; ?>
-                        <?php elseif ($booking['status'] === \App\Models\Booking::STATUS_PENDING): ?>
+                        <?php elseif ($booking['status'] === \App\Models\Booking::STATUS_PENDING
+                            || ($booking['status'] === \App\Models\Booking::STATUS_CONFIRMED
+                                && $booking['payment_status'] === \App\Models\Booking::PAY_UNPAID)): ?>
                             <div class="alert alert-info mb-3">
-                                Mã QR check-in sẽ hiển thị tại đây sau khi đơn được xác nhận.
+                                Mã QR check-in chỉ hiển thị sau khi đơn được xác nhận và thanh toán cọc.
                             </div>
                         <?php endif; ?>
                         <?php if (!empty($serviceRequestsByBooking[$booking['id']])): ?>

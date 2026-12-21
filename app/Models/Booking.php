@@ -696,7 +696,7 @@ class Booking extends Model
     public function getOrCreateCheckInToken(int $bookingId, int $userId): ?string
     {
         $booking = $this->connection->executeQuery(
-            "SELECT checkin_token, booking_date, status
+            "SELECT checkin_token, booking_date, status, payment_status
              FROM {$this->table}
              WHERE id = ? AND created_by = ?
              LIMIT 1",
@@ -705,6 +705,7 @@ class Booking extends Model
 
         if (!$booking
             || $booking['status'] !== self::STATUS_CONFIRMED
+            || !in_array($booking['payment_status'], [self::PAY_DEPOSIT, self::PAY_PARTIAL, self::PAY_PAID], true)
             || $booking['booking_date'] < date('Y-m-d')) {
             return null;
         }
@@ -714,12 +715,32 @@ class Booking extends Model
             $this->connection->executeStatement(
                 "UPDATE {$this->table}
                  SET checkin_token = ?
-                 WHERE id = ? AND created_by = ? AND status = ? AND checkin_token IS NULL",
-                [$token, $bookingId, $userId, self::STATUS_CONFIRMED]
+                 WHERE id = ? AND created_by = ? AND status = ?
+                   AND payment_status IN (?, ?, ?) AND checkin_token IS NULL",
+                [
+                    $token,
+                    $bookingId,
+                    $userId,
+                    self::STATUS_CONFIRMED,
+                    self::PAY_DEPOSIT,
+                    self::PAY_PARTIAL,
+                    self::PAY_PAID,
+                ]
             );
             $booking = $this->connection->executeQuery(
-                "SELECT checkin_token FROM {$this->table} WHERE id = ? AND created_by = ? LIMIT 1",
-                [$bookingId, $userId]
+                "SELECT checkin_token
+                 FROM {$this->table}
+                 WHERE id = ? AND created_by = ? AND status = ?
+                   AND payment_status IN (?, ?, ?)
+                 LIMIT 1",
+                [
+                    $bookingId,
+                    $userId,
+                    self::STATUS_CONFIRMED,
+                    self::PAY_DEPOSIT,
+                    self::PAY_PARTIAL,
+                    self::PAY_PAID,
+                ]
             )->fetchAssociative();
         }
 
@@ -733,9 +754,17 @@ class Booking extends Model
              FROM booking_series s
              INNER JOIN {$this->table} b ON b.series_id = s.id
              WHERE s.id = ? AND b.created_by = ? AND b.status = ?
-               AND b.booking_date >= ?
+               AND b.booking_date >= ? AND s.payment_status IN (?, ?, ?)
              LIMIT 1",
-            [$seriesId, $userId, self::STATUS_CONFIRMED, date('Y-m-d')]
+            [
+                $seriesId,
+                $userId,
+                self::STATUS_CONFIRMED,
+                date('Y-m-d'),
+                self::PAY_DEPOSIT,
+                self::PAY_PARTIAL,
+                self::PAY_PAID,
+            ]
         )->fetchAssociative();
 
         if (!$series) {
@@ -770,8 +799,9 @@ class Booking extends Model
 
         $today = date('Y-m-d');
         $booking = $this->connection->executeQuery(
-            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
-            [$token]
+            $this->buildBaseQuery() . " AND b.checkin_token = ?
+             AND b.payment_status IN (?, ?, ?) LIMIT 1",
+            [$token, self::PAY_DEPOSIT, self::PAY_PARTIAL, self::PAY_PAID]
         )->fetchAssociative();
 
         if ($booking) {
@@ -782,10 +812,19 @@ class Booking extends Model
             $this->buildBaseQuery() . "
              AND b.booking_date = ? AND b.status IN (?, ?)
              AND b.series_id IN (
-                 SELECT s.id FROM booking_series s WHERE s.checkin_token = ?
+                 SELECT s.id FROM booking_series s
+                 WHERE s.checkin_token = ? AND s.payment_status IN (?, ?, ?)
              )
              ORDER BY b.start_time ASC, b.id ASC LIMIT 1",
-            [$today, self::STATUS_CONFIRMED, self::STATUS_IN_PROGRESS, $token]
+            [
+                $today,
+                self::STATUS_CONFIRMED,
+                self::STATUS_IN_PROGRESS,
+                $token,
+                self::PAY_DEPOSIT,
+                self::PAY_PARTIAL,
+                self::PAY_PAID,
+            ]
         )->fetchAssociative();
 
         if ($booking) {
@@ -2202,8 +2241,19 @@ class Booking extends Model
         return $this->connection->executeStatement(
             "UPDATE {$this->table}
              SET status = ?, checked_in_at = NOW(), checked_in_by = ?, checkin_note = ?, updated_at = NOW()
-             WHERE id = ? AND status = ? AND booking_date = ?",
-            [self::STATUS_IN_PROGRESS, $staffId, $note !== '' ? $note : null, $id, self::STATUS_CONFIRMED, date('Y-m-d')]
+             WHERE id = ? AND status = ? AND booking_date = ?
+               AND payment_status IN (?, ?, ?)",
+            [
+                self::STATUS_IN_PROGRESS,
+                $staffId,
+                $note !== '' ? $note : null,
+                $id,
+                self::STATUS_CONFIRMED,
+                date('Y-m-d'),
+                self::PAY_DEPOSIT,
+                self::PAY_PARTIAL,
+                self::PAY_PAID,
+            ]
         );
     }
 

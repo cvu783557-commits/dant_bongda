@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Controller;
 use App\Models\Pitch;
 use App\Models\PitchMerge;
+use App\Models\PitchMergeRequest;
 use App\Models\Booking;
 use App\Models\BookingService;
 use App\Models\Customer;
@@ -38,6 +39,7 @@ class PitchController extends Controller
 
     protected $pitch;
     protected $pitchMerge;
+    protected $pitchMergeRequest;
     protected $booking;
     protected $bookingService;
     protected $pitchLock;
@@ -55,6 +57,7 @@ class PitchController extends Controller
     {
         $this->pitch     = new Pitch();
         $this->pitchMerge = new PitchMerge();
+        $this->pitchMergeRequest = new PitchMergeRequest();
         $this->booking   = new Booking();
         $this->bookingService = new BookingService();
         $this->pitchLock = new PitchLock();
@@ -67,6 +70,184 @@ class PitchController extends Controller
         $this->timeSlot = new TimeSlot();
         $this->user      = new User();
         $this->validator = new Validator();
+    }
+
+    public function bookMatchedMergeRequest($id)
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để đặt sân 11.');
+            redirect('login');
+            return;
+        }
+        if (!$this->user->isEmailVerified((int)$currentUser['id'])) {
+            setFlash('error', 'Bạn cần xác thực email trong trang Thông tin tài khoản trước khi đặt sân.');
+            redirect('my-account');
+            return;
+        }
+        if (!isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $request = null;
+        foreach ($this->pitchMergeRequest->forUser((int)$currentUser['id']) as $userRequest) {
+            if ((int)$userRequest['id'] === (int)$id) {
+                $request = $userRequest;
+                break;
+            }
+        }
+        if (!$request || $request['status'] !== 'matched' || empty($request['merged_pitch_id'])) {
+            setFlash('error', 'Yêu cầu ghép sân không tồn tại hoặc chưa được ghép.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $merge = $this->pitchMerge->findActiveByPitchAndDate(
+            (int)$request['merged_pitch_id'],
+            (string)$request['merge_date']
+        );
+        if (!$merge || (int)($merge['reserved_for_user_id'] ?? 0) !== (int)$currentUser['id']) {
+            setFlash('error', 'Lịch ghép sân không còn hiệu lực hoặc không dành cho tài khoản của bạn.');
+            redirect('pitches/book-11');
+            return;
+        }
+        if ($request['booking_id']) {
+            $booking = $this->booking->find((int)$request['booking_id']);
+            if (!$booking
+                || (int)$booking['created_by'] !== (int)$currentUser['id']
+                || (int)$booking['pitch_id'] !== (int)$request['merged_pitch_id']) {
+                setFlash('error', 'Không thể xác minh đơn đặt sân của yêu cầu này.');
+                redirect('my-bookings');
+                return;
+            }
+
+            if ($booking['status'] === Booking::STATUS_PENDING
+                && $booking['payment_status'] === Booking::PAY_UNPAID) {
+                foreach ($_SESSION['booking_payment_checkouts'] ?? [] as $token => $checkout) {
+                    if (is_array($checkout)
+                        && (int)($checkout['user_id'] ?? 0) === (int)$currentUser['id']
+                        && (int)($checkout['booking_id'] ?? 0) === (int)$request['booking_id']
+                        && (int)($checkout['created_at'] ?? 0) >= time() - self::CHECKOUT_TTL_SECONDS) {
+                        redirect('bookings/payment/' . $token);
+                        return;
+                    }
+                }
+
+                $checkoutToken = $this->createPaymentCheckoutToken(
+                    $this->singleBookingPaymentCheckout($booking, (int)$currentUser['id'])
+                );
+                redirect('bookings/payment/' . $checkoutToken);
+                return;
+            }
+
+            setFlash(
+                'error',
+                'Đơn đặt sân #' . (int)$request['booking_id']
+                . ' không còn ở trạng thái chờ thanh toán. Vui lòng kiểm tra Lịch sử đặt sân.'
+            );
+            redirect('my-bookings');
+            return;
+        }
+
+        if ($merge['merge_date'] < date('Y-m-d')
+            || ($merge['merge_date'] === date('Y-m-d') && $merge['start_time'] <= date('H:i:s'))) {
+            setFlash('error', 'Khung giờ yêu cầu đã bắt đầu hoặc đã qua.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $pitch = $this->pitch->find((int)$merge['merged_pitch_id']);
+        if (!$pitch || $pitch['status'] !== 'active' || empty($pitch['is_merged'])) {
+            setFlash('error', 'Sân ghép không còn nhận đặt.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $startTime = substr((string)$merge['start_time'], 0, 8);
+        $endTime = substr((string)$merge['end_time'], 0, 8);
+        $total = max(0, round($this->calculatePitchPeriodPrice(
+            (int)$pitch['id'],
+            $startTime,
+            $endTime,
+            (string)$merge['merge_date'],
+            (float)$pitch['price_per_hour']
+        ), 0));
+        $deposit = max(1, (int)ceil($total * 0.30));
+        if ($deposit < 5000) {
+            setFlash('error', 'Tiền đặt cọc qua VNPay phải từ 5.000 ₫ trở lên.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $customer = $this->customer->findOrCreate(
+            trim((string)$request['customer_name']),
+            trim((string)$request['customer_phone']),
+            trim((string)($request['customer_email'] ?? ''))
+        );
+        $result = $this->booking->create([
+            'customer_id' => (int)$customer['id'],
+            'pitch_id' => (int)$pitch['id'],
+            'court_number' => 1,
+            'booking_date' => $merge['merge_date'],
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'total_price' => $total,
+            'deposit' => $deposit,
+            'paid_amount' => 0,
+            'payment_method' => 'vnpay',
+            'payment_status' => Booking::PAY_UNPAID,
+            'status' => Booking::STATUS_PENDING,
+            'note' => trim((string)($request['note'] ?? '')),
+            'created_by' => (int)$currentUser['id'],
+        ]);
+        if (!$result['success']) {
+            setFlash('error', $result['error'] ?? 'Đặt sân không thành công.');
+            redirect('pitches/book-11');
+            return;
+        }
+
+        $bookingId = (int)$result['id'];
+        $this->sendBookingCreatedNotification($bookingId);
+        $booking = $this->booking->find($bookingId);
+        if (!$booking) {
+            error_log('Unable to load new merged booking #' . $bookingId . ' for payment checkout.');
+            setFlash('error', 'Đơn đã được tạo nhưng không thể mở thanh toán. Vui lòng thử lại từ yêu cầu ghép sân.');
+            redirect('pitches/book-11');
+            return;
+        }
+        $checkoutToken = $this->createPaymentCheckoutToken(
+            $this->singleBookingPaymentCheckout($booking, (int)$currentUser['id'])
+        );
+        redirect('bookings/payment/' . $checkoutToken);
+    }
+
+    private function singleBookingPaymentCheckout(array $booking, int $userId): array
+    {
+        return [
+            'user_id' => $userId,
+            'booking_id' => (int)$booking['id'],
+            'series_id' => null,
+            'booking_ids' => [(int)$booking['id']],
+            'pitch_id' => (int)$booking['pitch_id'],
+            'court_number' => (int)($booking['court_number'] ?? 1),
+            'booking_date' => $booking['booking_date'],
+            'booking_month' => null,
+            'booking_end_date' => null,
+            'recurrence_type' => 'daily_30',
+            'booking_weekday_labels' => [],
+            'booking_weekday_time_labels' => [],
+            'start_time' => substr((string)$booking['start_time'], 0, 5),
+            'end_time' => substr((string)$booking['end_time'], 0, 5),
+            'booking_count' => 1,
+            'total_price' => (float)$booking['total_price'],
+            'deposit' => (float)$booking['deposit'],
+        ];
     }
 
     public function index()
@@ -1252,14 +1433,7 @@ class PitchController extends Controller
             ? (int)$result['first_booking_id']
             : (int)$result['id'];
         $this->sendBookingCreatedNotification((int)$bookingId);
-        foreach ($_SESSION['booking_payment_checkouts'] ?? [] as $existingToken => $existingCheckout) {
-            if (!is_array($existingCheckout)
-                || (int)($existingCheckout['created_at'] ?? 0) < time() - self::CHECKOUT_TTL_SECONDS) {
-                unset($_SESSION['booking_payment_checkouts'][$existingToken]);
-            }
-        }
-        $checkoutToken = bin2hex(random_bytes(16));
-        $_SESSION['booking_payment_checkouts'][$checkoutToken] = [
+        $checkoutToken = $this->createPaymentCheckoutToken([
             'user_id' => (int)$currentUser['id'],
             'booking_id' => $bookingId,
             'series_id' => $isMonthly ? (int)$result['series_id'] : null,
@@ -1282,10 +1456,24 @@ class PitchController extends Controller
             'booking_count' => $isMonthly ? count($occurrenceDates) : 1,
             'total_price' => $total,
             'deposit' => $deposit,
-            'created_at' => time(),
-        ];
+        ]);
 
         redirect('bookings/payment/' . $checkoutToken);
+    }
+
+    private function createPaymentCheckoutToken(array $checkout): string
+    {
+        foreach ($_SESSION['booking_payment_checkouts'] ?? [] as $existingToken => $existingCheckout) {
+            if (!is_array($existingCheckout)
+                || (int)($existingCheckout['created_at'] ?? 0) < time() - self::CHECKOUT_TTL_SECONDS) {
+                unset($_SESSION['booking_payment_checkouts'][$existingToken]);
+            }
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $checkout['created_at'] = time();
+        $_SESSION['booking_payment_checkouts'][$token] = $checkout;
+        return $token;
     }
 
     public function bookingDetails($token)
@@ -1924,6 +2112,7 @@ class PitchController extends Controller
             $booking['checkin_series_range'] = null;
 
             if ($booking['status'] !== Booking::STATUS_CONFIRMED
+                || !in_array($booking['payment_status'], [Booking::PAY_DEPOSIT, Booking::PAY_PARTIAL, Booking::PAY_PAID], true)
                 || $booking['booking_date'] < date('Y-m-d')) {
                 continue;
             }
