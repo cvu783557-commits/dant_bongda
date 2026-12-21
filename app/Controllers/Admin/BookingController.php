@@ -351,9 +351,11 @@ class BookingController extends Controller
             return;
         }
 
+        $minutes = (int)($_POST['minutes'] ?? 60);
         $result = $this->booking->extendActiveBooking(
             (int)$id,
-            (int)$this->currentUserId()
+            (int)$this->currentUserId(),
+            $minutes
         );
         if (!$result['success']) {
             setFlash('error', $result['error']);
@@ -384,11 +386,13 @@ class BookingController extends Controller
 
         $pitchId = (int)($_POST['pitch_id'] ?? 0);
         $courtNumber = (int)($_POST['court_number'] ?? 0);
+        $minutes = (int)($_POST['minutes'] ?? 60);
         $result = $this->booking->transferAndExtendActiveBooking(
             (int)$id,
             $pitchId,
             $courtNumber,
-            (int)$this->currentUserId()
+            (int)$this->currentUserId(),
+            $minutes
         );
         if (!$result['success']) {
             setFlash('error', $result['error']);

@@ -249,16 +249,20 @@ class Booking extends Model
         return ($parts[0] * 3600) + (($parts[1] ?? 0) * 60) + ($parts[2] ?? 0);
     }
 
-    private function extensionQuote(array $booking): array
+    private function extensionQuote(array $booking, int $minutes = 60): array
     {
         if ($booking['status'] !== self::STATUS_IN_PROGRESS
             || $booking['booking_date'] !== date('Y-m-d')) {
             return ['success' => false, 'error' => 'Chỉ có thể thêm giờ cho đơn đang sử dụng trong hôm nay.'];
         }
+        if ($minutes < 30 || $minutes > 120 || $minutes % 30 !== 0) {
+            return ['success' => false, 'error' => 'Chỉ có thể thêm từ 30 phút đến 2 tiếng và theo bước 30 phút.'];
+        }
 
         $startTime = $booking['end_time'];
         $startSeconds = $this->timeToSeconds($startTime);
-        $endSeconds = $startSeconds + 3600;
+        $extensionSeconds = $minutes * 60;
+        $endSeconds = $startSeconds + $extensionSeconds;
         if ($endSeconds >= 86400) {
             return ['success' => false, 'error' => 'Không thể gia hạn vượt quá ngày hoạt động hiện tại.'];
         }
@@ -315,7 +319,7 @@ class Booking extends Model
         )->fetchAllAssociative();
 
         if (!$prices) {
-            $amount = (float)$booking['price_per_hour'];
+            $amount = ((float)$booking['price_per_hour'] * $minutes) / 60;
         } else {
             $isWeekend = in_array((int)date('N', strtotime($booking['booking_date'])), [6, 7], true);
             $coveredSeconds = 0;
@@ -334,11 +338,11 @@ class Booking extends Model
                 if ($overlapEnd <= $overlapStart) {
                     continue;
                 }
-                $coveredSeconds += $overlapEnd - $overlapStart;
+                    $coveredSeconds += $overlapEnd - $overlapStart;
                 $rate = (float)($isWeekend ? $price['weekend_price'] : $price['weekday_price']);
                 $amount += (($overlapEnd - $overlapStart) / 3600) * $rate;
             }
-            if ($coveredSeconds !== 3600) {
+                if ($coveredSeconds !== $extensionSeconds) {
                 return ['success' => false, 'error' => 'Chưa cấu hình giá cho toàn bộ khung giờ gia hạn.'];
             }
         }
@@ -351,7 +355,7 @@ class Booking extends Model
         ];
     }
 
-    public function getExtensionQuote(int $bookingId): array
+    public function getExtensionQuote(int $bookingId, int $minutes = 60): array
     {
         $booking = $this->connection->executeQuery(
             "SELECT b.*, p.opening_time, p.closing_time, p.price_per_hour
@@ -363,10 +367,10 @@ class Booking extends Model
         if (!$booking) {
             return ['success' => false, 'error' => 'Đơn đặt sân không tồn tại.'];
         }
-        return $this->extensionQuote($booking);
+        return $this->extensionQuote($booking, $minutes);
     }
 
-    public function transferAndExtendActiveBooking(int $bookingId, int $targetPitchId, int $targetCourtNumber, int $adminId): array
+    public function transferAndExtendActiveBooking(int $bookingId, int $targetPitchId, int $targetCourtNumber, int $adminId, int $minutes = 60): array
     {
         try {
             $this->connection->beginTransaction();
@@ -421,7 +425,7 @@ class Booking extends Model
             $targetBooking['closing_time'] = $target['closing_time'];
             $targetBooking['price_per_hour'] = $target['price_per_hour'];
 
-            $quote = $this->extensionQuote($targetBooking);
+            $quote = $this->extensionQuote($targetBooking, $minutes);
             if (!$quote['success']) {
                 $this->connection->rollBack();
                 return $quote;
@@ -501,7 +505,7 @@ class Booking extends Model
         }
     }
 
-    public function extendActiveBooking(int $bookingId, int $adminId): array
+    public function extendActiveBooking(int $bookingId, int $adminId, int $minutes = 60): array
     {
         try {
             $bookingIdentity = $this->connection->executeQuery(
@@ -534,7 +538,7 @@ class Booking extends Model
                 $this->connection->rollBack();
                 return ['success' => false, 'error' => 'Lịch đặt vừa được chuyển sân. Vui lòng tải lại và thử lại.'];
             }
-            $quote = $this->extensionQuote($booking);
+            $quote = $this->extensionQuote($booking, $minutes);
             if (!$quote['success']) {
                 $this->connection->rollBack();
                 return $quote;
