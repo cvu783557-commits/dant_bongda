@@ -113,7 +113,6 @@ $router->post('/admin/pitches/(\d+)/delete',      AdminPitchController::class . 
 // Admin -> Ghép sân theo lịch
 $router->get('/admin/pitch-merges', AdminPitchMergeController::class . '@index');
 $router->post('/admin/pitch-merges', AdminPitchMergeController::class . '@store');
-$router->post('/admin/pitch-merges/(\d+)/cancel', AdminPitchMergeController::class . '@cancel');
 $router->post('/admin/pitch-merges/requests/(\d+)/assign', AdminPitchMergeController::class . '@assignRequest');
 $router->post('/admin/pitch-merges/requests/(\d+)/reject', AdminPitchMergeController::class . '@rejectRequest');
 

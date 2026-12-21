@@ -215,7 +215,6 @@
                             <th>Sức chứa</th>
                             <th>Giá/giờ</th>
                             <th>Trạng thái</th>
-                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -237,15 +236,6 @@
                                         <?php endif; ?>
                                     <?php else: ?>
                                         <span class="badge bg-secondary-subtle text-secondary">Đã hủy</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-end">
-                                    <?php if ($merge['status'] === 'active'): ?>
-                                        <form method="post" action="<?php echo route('admin/pitch-merges/' . (int)$merge['id'] . '/cancel'); ?>"
-                                              onsubmit="return confirm('Hủy lịch ghép này?');">
-                                            <input type="hidden" name="_csrf_token" value="<?php echo e($csrfToken); ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger">Hủy ghép</button>
-                                        </form>
                                     <?php endif; ?>
                                 </td>
                             </tr>

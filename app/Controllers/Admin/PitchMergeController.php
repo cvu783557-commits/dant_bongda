@@ -173,30 +173,6 @@ class PitchMergeController extends Controller
         redirect('admin/pitch-merges');
     }
 
-    public function cancel($id)
-    {
-        if (!$this->user->canCreate()) {
-            setFlash('error', 'Bạn không có quyền hủy lịch ghép sân.');
-            redirect('admin/pitch-merges');
-            return;
-        }
-        if (!isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
-            setFlash('error', 'Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.');
-            redirect('admin/pitch-merges');
-            return;
-        }
-
-        $result = $this->pitchMerge->cancel((int)$id);
-        if (!$result['success']) {
-            setFlash('error', $result['error']);
-            redirect('admin/pitch-merges');
-            return;
-        }
-
-        setFlash('success', 'Đã hủy lịch ghép sân.');
-        redirect('admin/pitch-merges');
-    }
-
     public function assignRequest($id)
     {
         if (!$this->user->canCreate()) {
