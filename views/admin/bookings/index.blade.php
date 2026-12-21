@@ -245,11 +245,6 @@ $reset_url = route('admin/bookings');
                                     <a href="<?php echo route('admin/bookings/' . $b['id'] . '/edit'); ?>" class="btn btn-sm btn-outline-secondary">Sửa</a>
                                 <?php endif; ?>
 
-                                <?php if (!empty($canConfirm) && $b['status'] === 'pending'): ?>
-                                    <form method="post" action="<?php echo route('admin/bookings/' . $b['id'] . '/confirm'); ?>" class="d-inline">
-                                        <button type="submit" class="btn btn-sm btn-success">Xác nhận</button>
-                                    </form>
-                                <?php endif; ?>
                                 <?php if (!empty($canConfirm) && $b['status'] === 'confirmed'): ?>
                                     <a href="<?php echo route('admin/check-in/' . (int)$b['id']); ?>"
                                        class="btn btn-sm btn-info text-white">Check-in</a>

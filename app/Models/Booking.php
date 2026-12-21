@@ -1540,6 +1540,10 @@ class Booking extends Model
                 [$newSeriesPaid, $newSeriesStatus, $seriesId]
             );
 
+            if ((float)$series['deposit'] > 0 && $newSeriesPaid >= (float)$series['deposit']) {
+                $this->confirmPendingSeriesBookings($seriesId);
+            }
+
             // Ghi giao dịch (gắn vào booking đầu tiên của series để hiển thị trong lịch sử).
             $refBookingId = $firstBookingId ?? (int)$this->connection->executeQuery(
                 "SELECT id FROM {$this->table} WHERE series_id = ? ORDER BY booking_date ASC, id ASC LIMIT 1",
@@ -1623,6 +1627,9 @@ class Booking extends Model
                         (float)$series['deposit']
                     ), $seriesId]
                 );
+            }
+            if ($firstConfirmation || (float)$series['paid_amount'] >= (float)$series['deposit']) {
+                $this->confirmPendingSeriesBookings($seriesId);
             }
             if ($transactionNo !== null) {
                 $this->connection->executeStatement(
@@ -1857,7 +1864,8 @@ class Booking extends Model
         $this->connection->beginTransaction();
         try {
             $booking = $this->connection->executeQuery(
-                "SELECT id, total_price, deposit, paid_amount, payment_method, payment_status, status, series_id
+                "SELECT id, total_price, deposit, paid_amount, payment_method, payment_status, status, series_id,
+                        booking_date, checkin_token
                  FROM {$this->table} WHERE id = ? FOR UPDATE",
                 [$id]
             )->fetchAssociative();
@@ -1888,6 +1896,15 @@ class Booking extends Model
                  WHERE id = ?",
                 [$paid, $method, $paymentStatus, $id]
             );
+            if ($booking['status'] === self::STATUS_PENDING
+                && (float)$booking['deposit'] > 0
+                && $paid >= (float)$booking['deposit']) {
+                $this->confirmPendingBooking(
+                    $id,
+                    (string)$booking['booking_date'],
+                    $booking['checkin_token'] !== null ? (string)$booking['checkin_token'] : null
+                );
+            }
             $this->connection->insert('booking_payment_transactions', [
                 'booking_id' => $id,
                 'amount' => $amount,
@@ -2096,7 +2113,7 @@ class Booking extends Model
         $this->connection->beginTransaction();
         try {
             $booking = $this->connection->executeQuery(
-                "SELECT id, deposit, paid_amount, total_price, payment_method, status
+                "SELECT id, deposit, paid_amount, total_price, payment_method, status, booking_date, checkin_token
                  FROM {$this->table} WHERE id = ? FOR UPDATE",
                 [$id]
             )->fetchAssociative();
@@ -2134,6 +2151,13 @@ class Booking extends Model
                     [$transactionNo, $id]
                 );
             }
+            if ($booking['status'] === self::STATUS_PENDING && $deposit > 0 && $paid >= $deposit) {
+                $this->confirmPendingBooking(
+                    $id,
+                    (string)$booking['booking_date'],
+                    $booking['checkin_token'] !== null ? (string)$booking['checkin_token'] : null
+                );
+            }
 
             $this->connection->commit();
             return ['success' => true, 'first_confirmation' => $firstConfirmation];
@@ -2144,6 +2168,40 @@ class Booking extends Model
             error_log('VNPay deposit update failed for booking #' . $id . ': ' . $e->getMessage());
             return ['success' => false, 'error' => 'Không thể cập nhật trạng thái thanh toán VNPay.'];
         }
+    }
+
+    private function confirmPendingBooking(int $id, string $bookingDate, ?string $checkinToken): bool
+    {
+        $token = $bookingDate >= date('Y-m-d')
+            ? ($checkinToken ?: bin2hex(random_bytes(32)))
+            : null;
+
+        return $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET status = ?, checkin_token = ?, updated_at = NOW()
+             WHERE id = ? AND status = ?",
+            [self::STATUS_CONFIRMED, $token, $id, self::STATUS_PENDING]
+        ) > 0;
+    }
+
+    private function confirmPendingSeriesBookings(int $seriesId): bool
+    {
+        $updated = $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET status = ?, updated_at = NOW()
+             WHERE series_id = ? AND status = ?",
+            [self::STATUS_CONFIRMED, $seriesId, self::STATUS_PENDING]
+        );
+        if ($updated > 0) {
+            $this->connection->executeStatement(
+                "UPDATE booking_series
+                 SET checkin_token = COALESCE(checkin_token, ?)
+                 WHERE id = ?",
+                [bin2hex(random_bytes(32)), $seriesId]
+            );
+        }
+
+        return $updated > 0;
     }
 
     public function changeStatus($id, $newStatus)

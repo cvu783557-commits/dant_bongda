@@ -1910,7 +1910,8 @@ class PitchController extends Controller
                     (int)$bookingId,
                     'payment',
                     'Đặt cọc thành công',
-                    'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
+                    'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId
+                        . '; lịch đặt sân đã được tự động xác nhận.',
                     'payment:booking:' . (int)$bookingId
                 );
                 if (!empty($payment['first_confirmation'])) {
@@ -2066,7 +2067,8 @@ class PitchController extends Controller
             (int)$bookingId,
             'payment',
             'Đặt cọc thành công',
-            'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
+            'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId
+                . '; lịch đặt sân đã được tự động xác nhận.',
             'payment:booking:' . (int)$bookingId
         );
         if (!empty($payment['first_confirmation'])) {
