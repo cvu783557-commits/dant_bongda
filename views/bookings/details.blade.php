@@ -138,6 +138,7 @@
                 <div class="form-check mb-4">
                     <input class="form-check-input cancellation-policy-checkbox" type="checkbox" id="cancellation_policy_accepted"
                            name="cancellation_policy_accepted" value="1"
+                           required
                            aria-describedby="cancellationPolicyError"
                            aria-invalid="<?php echo !empty($old['cancellation_policy_error']) ? 'true' : 'false'; ?>"
                            <?php echo !empty($old['cancellation_policy_accepted']) ? 'checked' : ''; ?>>
@@ -173,6 +174,8 @@
     const policyCheckbox = document.getElementById('cancellation_policy_accepted');
     const policyError = document.getElementById('cancellationPolicyError');
     const bookingForm = policyCheckbox.form;
+    const submitButton = bookingForm.querySelector('button[type="submit"]');
+    let isSubmitting = false;
     function showPolicyError() {
         policyError.classList.remove('d-none');
         policyCheckbox.setAttribute('aria-invalid', 'true');
@@ -190,7 +193,25 @@
         }
     });
     bookingForm.addEventListener('submit', function (event) {
-        preventUnconfirmedSubmission(event);
+        if (isSubmitting) {
+            event.preventDefault();
+            return;
+        }
+        if (!bookingForm.checkValidity()) {
+            event.preventDefault();
+            bookingForm.reportValidity();
+            preventUnconfirmedSubmission(event);
+            return;
+        }
+        if (!policyCheckbox.checked) {
+            event.preventDefault();
+            showPolicyError();
+            policyCheckbox.focus();
+            return;
+        }
+        isSubmitting = true;
+        submitButton.disabled = true;
+        submitButton.textContent = 'Đang chuyển sang thanh toán...';
     });
     policyCheckbox.addEventListener('change', function () {
         if (policyCheckbox.checked) {
