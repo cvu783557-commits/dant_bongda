@@ -133,8 +133,24 @@ class PitchController extends Controller
             ];
         }
 
+        $transferOptionsByType = [];
+        foreach ($board as $item) {
+            $pitchType = (int)$item['pitch']['type'];
+            foreach ($item['courts'] as $court) {
+                if (!empty($court['busy'])) {
+                    continue;
+                }
+                $transferOptionsByType[$pitchType][] = [
+                    'pitch_id' => (int)$item['pitch']['id'],
+                    'pitch_name' => $item['pitch']['name'],
+                    'court_number' => (int)$court['number'],
+                ];
+            }
+        }
+
         return view('admin.pitches.operating', [
             'board'        => $board,
+            'transferOptionsByType' => $transferOptionsByType,
             'date'         => $date,
             'now'          => $now,
             'totalPitches' => count($board),
