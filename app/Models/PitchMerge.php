@@ -196,14 +196,16 @@ class PitchMerge extends Model
             $capacity = 0;
             $basePrice = 0;
             $componentNames = [];
+            $startTime = substr((string)$data['start_time'], 0, 5);
+            $endTime = substr((string)$data['end_time'], 0, 5);
             foreach ($pitches as $pitch) {
                 if (trim((string)$pitch['address']) !== $address) {
                     throw new \RuntimeException('Các sân được ghép phải cùng địa chỉ.');
                 }
 
-                $opening = substr($pitch['opening_time'], 0, 5);
-                $closing = substr($pitch['closing_time'], 0, 5);
-                if ($data['start_time'] < $opening || $data['end_time'] > $closing) {
+                $opening = substr((string)$pitch['opening_time'], 0, 5);
+                $closing = substr((string)$pitch['closing_time'], 0, 5);
+                if ($startTime < $opening || $endTime > $closing) {
                     throw new \RuntimeException('Khung giờ ghép phải nằm trong giờ hoạt động của tất cả sân.');
                 }
 

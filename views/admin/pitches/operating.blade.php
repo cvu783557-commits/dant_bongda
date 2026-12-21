@@ -187,7 +187,28 @@
                                                                             ?>
                                                                         </div>
                                                                     </div>
-                                                                    <div class="border-top pt-3">
+                                                                    <?php
+                                                                    $defaultSameCourtQuote = $court['extension_quotes'][60] ?? null;
+                                                                    $sameCourtAvailable = $defaultSameCourtQuote && !empty($defaultSameCourtQuote['success']);
+                                                                    ?>
+                                                                    <div class="border-top pt-3 mb-3">
+                                                                        <div class="fw-semibold mb-2">Gia hạn tại sân hiện tại</div>
+                                                                        <form method="POST"
+                                                                              action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/extend'); ?>"
+                                                                              class="same-court-extension-form <?php echo $sameCourtAvailable ? '' : 'd-none'; ?>">
+                                                                            <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                                                            <input type="hidden" name="minutes" value="60" class="extension-minutes-value">
+                                                                            <button type="submit"
+                                                                                    class="btn btn-success w-100 extension-same-court-btn"
+                                                                                    <?php echo $sameCourtAvailable ? '' : 'disabled'; ?>>
+                                                                                Giữ sân này và thêm thời gian đã chọn
+                                                                            </button>
+                                                                        </form>
+                                                                        <div class="small text-muted same-court-unavailable <?php echo $sameCourtAvailable ? 'd-none' : ''; ?>">
+                                                                            Ca kế tiếp tại sân này không khả dụng; có thể chọn sân cùng loại bên dưới.
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="border-top pt-3 transfer-extension-section <?php echo $sameCourtAvailable ? 'd-none' : ''; ?>">
                                                                         <div class="fw-semibold mb-2">Chuyển sang sân trống cùng loại (<?php echo (int)$p['type']; ?> người)</div>
                                                                         <?php
                                                                         $options = $transferOptionsByType[(int)$p['type']] ?? [];
@@ -340,6 +361,35 @@
                 }
 
                 updateTransferChoices();
+                var baseQuote = baseQuotes[select.value];
+                var sameCourtAvailable = Boolean(baseQuote && baseQuote.success);
+                var sameCourtForm = modal.querySelector('.same-court-extension-form');
+                var sameCourtButton = modal.querySelector('.extension-same-court-btn');
+                var sameCourtUnavailable = modal.querySelector('.same-court-unavailable');
+                var transferSection = modal.querySelector('.transfer-extension-section');
+                if (sameCourtForm) {
+                    sameCourtForm.classList.toggle('d-none', !sameCourtAvailable);
+                }
+                if (sameCourtButton) {
+                    sameCourtButton.disabled = !sameCourtAvailable;
+                }
+                if (sameCourtUnavailable) {
+                    sameCourtUnavailable.classList.toggle('d-none', sameCourtAvailable);
+                }
+                if (transferSection) {
+                    transferSection.classList.toggle('d-none', sameCourtAvailable);
+                }
+                if (sameCourtAvailable) {
+                    modal.querySelectorAll('.transfer-radio:checked').forEach(function (radio) {
+                        radio.checked = false;
+                    });
+                    var transferForm = modal.querySelector('.transfer-confirm-form');
+                    if (transferForm) {
+                        transferForm.querySelector('[name="pitch_id"]').value = '';
+                        transferForm.querySelector('[name="court_number"]').value = '';
+                        transferForm.querySelector('.transfer-confirm-btn').disabled = true;
+                    }
+                }
                 var selectedTarget = modal.querySelector('.transfer-radio:checked');
                 var quotes = selectedTarget
                     ? (transferQuotes[selectedTarget.value] || {})

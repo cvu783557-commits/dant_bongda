@@ -121,7 +121,23 @@
                                         $deposit = (int)ceil((float)$request['price_per_hour'] * $duration * 0.30);
                                     ?>
                                     <p class="my-2">Đã ghép: <strong><?php echo e($request['merged_name']); ?></strong> · <?php echo formatMoney($request['price_per_hour']); ?>/giờ · Cọc 30% dự kiến: <strong><?php echo formatMoney($deposit); ?></strong>.</p>
-                                    <a class="btn btn-sm btn-success" href="<?php echo route('pitches/' . (int)$request['merged_pitch_id']) . '?date=' . urlencode($request['merge_date']); ?>">Tiếp tục đặt sân và cọc 30%</a>
+                                    <?php if (!empty($request['booking_id'])): ?>
+                                        <?php if ($request['booking_status'] === 'pending' && $request['booking_payment_status'] === 'unpaid'): ?>
+                                            <p class="small text-warning-emphasis mb-2">Đơn đặt sân #<?php echo (int)$request['booking_id']; ?> đang chờ thanh toán cọc.</p>
+                                            <form method="post" action="<?php echo route('pitches/book-11/' . (int)$request['id'] . '/checkout'); ?>">
+                                                <input type="hidden" name="_csrf_token" value="<?php echo e($csrfToken); ?>">
+                                                <button class="btn btn-sm btn-success" type="submit">Thanh toán cọc 30%</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <p class="small text-success mb-2">Đơn đặt sân #<?php echo (int)$request['booking_id']; ?> đã được tạo.</p>
+                                            <a class="btn btn-sm btn-outline-success" href="<?php echo route('my-bookings'); ?>">Xem đơn đặt sân</a>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <form method="post" action="<?php echo route('pitches/book-11/' . (int)$request['id'] . '/checkout'); ?>">
+                                            <input type="hidden" name="_csrf_token" value="<?php echo e($csrfToken); ?>">
+                                            <button class="btn btn-sm btn-success" type="submit">Đặt sân và thanh toán cọc 30%</button>
+                                        </form>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (!empty($request['note'])): ?>
                                     <div class="small text-muted mt-2">Ghi chú: <?php echo e($request['note']); ?></div>

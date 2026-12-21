@@ -30,8 +30,36 @@
         }
     </style>
     <link href="<?php echo route('site-theme'); ?>" rel="stylesheet">
+    <style>
+        body.login-page {
+            position: relative;
+            isolation: isolate;
+            min-height: 100vh;
+            overflow-x: hidden;
+            background:
+                radial-gradient(ellipse at 12% 18%, rgba(198, 232, 93, .2), transparent 32%),
+                radial-gradient(ellipse at 86% 82%, rgba(48, 132, 83, .4), transparent 38%),
+                linear-gradient(135deg, #102d22 0%, #174b35 52%, #1d5b3e 100%) !important;
+        }
+        body.login-page::before {
+            content: "";
+            position: fixed;
+            inset: 5vh 4vw;
+            z-index: -1;
+            border: 1px solid rgba(255, 255, 255, .13);
+            border-radius: 20px;
+            background:
+                linear-gradient(90deg, transparent calc(50% - .5px), rgba(255, 255, 255, .12) 50%, transparent calc(50% + .5px)),
+                radial-gradient(circle at center, transparent 0 82px, rgba(255, 255, 255, .12) 83px 84px, transparent 85px);
+            pointer-events: none;
+        }
+        .login-page .login-card {
+            background: rgba(255, 255, 255, .97);
+            box-shadow: 0 24px 70px rgba(5, 28, 17, .32);
+        }
+    </style>
 </head>
-<body>
+<body class="login-page">
 
 <div class="container py-5">
     <div class="row justify-content-center align-items-center" style="min-height: 90vh;">
