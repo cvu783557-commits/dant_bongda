@@ -120,21 +120,97 @@
                                                 </div>
                                                 <a href="<?php echo route('admin/bookings/' . $b['id']); ?>" class="btn btn-sm btn-outline-danger mt-2 w-100">Xem đơn</a>
                                                 <?php if ($b['status'] === 'in_progress'): ?>
-                                                    <form method="POST" action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/extend'); ?>" class="mt-2">
-                                                        <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
-                                                        <?php if (!empty($court['extension_quote']['success'])): ?>
-                                                            <button type="submit" class="btn btn-sm btn-warning w-100">
-                                                                Thêm 1 giờ · <?php echo formatMoney($court['extension_quote']['amount']); ?>
-                                                            </button>
-                                                        <?php else: ?>
-                                                            <button type="submit" class="btn btn-sm btn-warning w-100" disabled>Thêm 1 giờ</button>
-                                                        <?php endif; ?>
-                                                    </form>
+                                                    <?php $modalId = 'extendModal-' . (int)$b['id']; ?>
+                                                    <?php if (!empty($court['extension_quote']['success'])): ?>
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-warning w-100 mt-2"
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#<?php echo $modalId; ?>">
+                                                            Thêm 1 giờ · <?php echo formatMoney($court['extension_quote']['amount']); ?>
+                                                        </button>
+                                                    <?php else: ?>
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-warning w-100 mt-2"
+                                                                data-bs-toggle="modal"
+                                                                data-bs-target="#<?php echo $modalId; ?>">
+                                                            Thêm 1 giờ
+                                                        </button>
+                                                    <?php endif; ?>
                                                     <?php if (empty($court['extension_quote']['success'])): ?>
                                                         <div class="alert alert-warning small mt-2 mb-0 py-2">
                                                             <?php echo e($court['extension_quote']['error'] ?? 'Không thể gia hạn khung giờ tiếp theo.'); ?>
                                                         </div>
                                                     <?php endif; ?>
+                                                    <div class="modal fade" id="<?php echo $modalId; ?>" tabindex="-1" aria-hidden="true">
+                                                        <div class="modal-dialog modal-dialog-centered modal-lg">
+                                                            <div class="modal-content">
+                                                                <div class="modal-header">
+                                                                    <h5 class="modal-title">Thêm 1 giờ cho khách</h5>
+                                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                                                                </div>
+                                                                <div class="modal-body">
+                                                                    <div class="mb-3">
+                                                                        <div class="fw-semibold"><?php echo e($b['customer_name'] ?: 'Khách lẻ'); ?></div>
+                                                                        <div class="small text-muted">
+                                                                            Đang ở <?php echo e($p['name']); ?> - Sân <?php echo (int)$court['number']; ?>
+                                                                            · <?php echo formatTime($b['start_time']); ?>-<?php echo formatTime($b['end_time']); ?>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <?php if (!empty($court['extension_quote']['success'])): ?>
+                                                                        <form method="POST" action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/extend'); ?>" class="mb-3">
+                                                                            <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                                                            <button type="submit" class="btn btn-warning w-100">
+                                                                                Giữ sân hiện tại và thêm 1 giờ
+                                                                                · <?php echo formatMoney($court['extension_quote']['amount']); ?>
+                                                                            </button>
+                                                                        </form>
+                                                                    <?php endif; ?>
+
+                                                                    <div class="border-top pt-3">
+                                                                        <div class="fw-semibold mb-2">Chuyển sang sân trống cùng loại (<?php echo (int)$p['type']; ?> người)</div>
+                                                                        <?php
+                                                                        $options = $transferOptionsByType[(int)$p['type']] ?? [];
+                                                                        $filteredOptions = array_filter($options, static function ($option) use ($pitch, $court) {
+                                                                            return !((int)$option['pitch_id'] === (int)$pitch['id']
+                                                                                && (int)$option['court_number'] === (int)$court['number']);
+                                                                        });
+                                                                        ?>
+                                                                        <?php if (count($filteredOptions)): ?>
+                                                                            <form method="POST"
+                                                                                  action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/transfer-and-extend'); ?>"
+                                                                                  class="transfer-confirm-form">
+                                                                                <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                                                                <div class="row g-2">
+                                                                                <?php foreach ($filteredOptions as $option): ?>
+                                                                                    <div class="col-12 col-md-6">
+                                                                                        <label class="btn btn-outline-primary w-100 text-start transfer-option">
+                                                                                            <input type="radio"
+                                                                                                   class="form-check-input me-2 transfer-radio"
+                                                                                                   name="target"
+                                                                                                   value="<?php echo (int)$option['pitch_id']; ?>:<?php echo (int)$option['court_number']; ?>">
+                                                                                            <span>
+                                                                                                <span class="fw-semibold"><?php echo e($option['pitch_name']); ?></span>
+                                                                                                <span class="d-block small">Sân <?php echo (int)$option['court_number']; ?> · Chuyển + thêm 1 giờ</span>
+                                                                                            </span>
+                                                                                        </label>
+                                                                                    </div>
+                                                                                <?php endforeach; ?>
+                                                                                </div>
+                                                                                <input type="hidden" name="pitch_id" value="">
+                                                                                <input type="hidden" name="court_number" value="">
+                                                                                <button type="submit" class="btn btn-primary w-100 mt-3 transfer-confirm-btn" disabled>
+                                                                                    Xác nhận chuyển sân và thêm 1 giờ
+                                                                                </button>
+                                                                            </form>
+                                                                        <?php else: ?>
+                                                                            <div class="alert alert-secondary mb-0">Hiện không còn sân trống cùng loại.</div>
+                                                                        <?php endif; ?>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 <?php endif; ?>
                                             </div>
                                         <?php elseif (!empty($court['upcoming'])): ?>
@@ -176,6 +252,21 @@
             schedule();
         });
         schedule();
+
+        document.querySelectorAll('.transfer-confirm-form').forEach(function (form) {
+            var pitchInput = form.querySelector('[name="pitch_id"]');
+            var courtInput = form.querySelector('[name="court_number"]');
+            var confirmButton = form.querySelector('.transfer-confirm-btn');
+
+            form.querySelectorAll('.transfer-radio').forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    var target = this.value.split(':');
+                    pitchInput.value = target[0] || '';
+                    courtInput.value = target[1] || '';
+                    confirmButton.disabled = false;
+                });
+            });
+        });
     })();
 </script>
 

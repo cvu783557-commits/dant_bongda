@@ -366,6 +366,141 @@ class Booking extends Model
         return $this->extensionQuote($booking);
     }
 
+    public function transferAndExtendActiveBooking(int $bookingId, int $targetPitchId, int $targetCourtNumber, int $adminId): array
+    {
+        try {
+            $this->connection->beginTransaction();
+
+            $booking = $this->connection->executeQuery(
+                "SELECT b.*, p.opening_time, p.closing_time, p.price_per_hour, p.type AS pitch_type
+                 FROM {$this->table} b
+                 INNER JOIN pitches p ON p.id = b.pitch_id
+                 WHERE b.id = ? FOR UPDATE",
+                [$bookingId]
+            )->fetchAssociative();
+            if (!$booking) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Đơn đặt sân không tồn tại.'];
+            }
+            if ($booking['status'] !== self::STATUS_IN_PROGRESS) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Chỉ có thể chuyển sân cho khách đang sử dụng.'];
+            }
+
+            $target = $this->connection->executeQuery(
+                "SELECT id, name, type, opening_time, closing_time, price_per_hour
+                 FROM pitches
+                 WHERE id = ? AND status = 'active' FOR UPDATE",
+                [$targetPitchId]
+            )->fetchAssociative();
+            if (!$target) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Sân chuyển đến không tồn tại hoặc không đang hoạt động.'];
+            }
+            if ((int)$target['type'] !== (int)$booking['pitch_type']) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Chỉ được chuyển sang sân cùng loại.'];
+            }
+            $targetCourtNumber = max(1, $targetCourtNumber);
+            $fieldCount = (int)$this->connection->executeQuery(
+                'SELECT field_count FROM pitches WHERE id = ?',
+                [$targetPitchId]
+            )->fetchOne();
+            if ($fieldCount < 1) {
+                $fieldCount = 1;
+            }
+            if ($targetCourtNumber > $fieldCount) {
+                $this->connection->rollBack();
+                return ['success' => false, 'error' => 'Sân con chuyển đến không tồn tại.'];
+            }
+
+            $targetBooking = $booking;
+            $targetBooking['pitch_id'] = $targetPitchId;
+            $targetBooking['court_number'] = $targetCourtNumber;
+            $targetBooking['opening_time'] = $target['opening_time'];
+            $targetBooking['closing_time'] = $target['closing_time'];
+            $targetBooking['price_per_hour'] = $target['price_per_hour'];
+
+            $quote = $this->extensionQuote($targetBooking);
+            if (!$quote['success']) {
+                $this->connection->rollBack();
+                return $quote;
+            }
+
+            $overlap = $this->checkOverlap(
+                $targetPitchId,
+                $booking['booking_date'],
+                $booking['start_time'],
+                $quote['end_time'],
+                $bookingId,
+                $targetCourtNumber
+            );
+            if ($overlap) {
+                $this->connection->rollBack();
+                return [
+                    'success' => false,
+                    'error' => 'Sân con chuyển đến đã có lịch trong khoảng thời gian này.',
+                ];
+            }
+
+            $lock = $this->checkPitchLockOverlap(
+                $targetPitchId,
+                $booking['booking_date'],
+                $booking['start_time'],
+                $quote['end_time'],
+                $targetCourtNumber
+            );
+            if ($lock) {
+                $this->connection->rollBack();
+                return [
+                    'success' => false,
+                    'error' => 'Sân con chuyển đến đang bị khóa: ' . ($lock['reason'] ?: 'Bảo trì/Sự kiện') . '.',
+                ];
+            }
+
+            $newTotal = (float)$booking['total_price'] + (float)$quote['amount'];
+            $paymentStatus = self::calcPaymentStatus(
+                $newTotal,
+                (float)$booking['deposit'],
+                (float)$booking['paid_amount']
+            );
+            $this->connection->executeStatement(
+                "UPDATE {$this->table}
+                 SET pitch_id = ?, court_number = ?, end_time = ?, total_price = ?, payment_status = ?, updated_at = NOW()
+                 WHERE id = ? AND status = ?",
+                [
+                    $targetPitchId,
+                    $targetCourtNumber,
+                    $quote['end_time'],
+                    $newTotal,
+                    $paymentStatus,
+                    $bookingId,
+                    self::STATUS_IN_PROGRESS,
+                ]
+            );
+            $this->connection->insert('booking_extensions', [
+                'booking_id' => $bookingId,
+                'start_time' => $quote['start_time'],
+                'end_time' => $quote['end_time'],
+                'amount' => $quote['amount'],
+                'recorded_by' => $adminId,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            $this->connection->commit();
+
+            return array_merge($quote, [
+                'pitch_name' => $target['name'],
+                'court_number' => $targetCourtNumber,
+            ]);
+        } catch (\Throwable $e) {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            error_log('Transferring and extending active booking #' . $bookingId . ' failed: ' . $e->getMessage());
+            return ['success' => false, 'error' => 'Không thể chuyển sân và gia hạn. Vui lòng thử lại.'];
+        }
+    }
+
     public function extendActiveBooking(int $bookingId, int $adminId): array
     {
         try {

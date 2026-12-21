@@ -368,6 +368,43 @@ class BookingController extends Controller
         redirect('admin/pitches/operating');
     }
 
+    public function transferAndExtendOperatingBooking($id)
+    {
+        if (!$this->user->canConfirm()) {
+            setFlash('error', 'Bạn không có quyền chuyển hoặc gia hạn sân.');
+            redirect('admin/pitches/operating');
+            return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST'
+            || !isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên yêu cầu không hợp lệ hoặc đã hết hạn.');
+            redirect('admin/pitches/operating');
+            return;
+        }
+
+        $pitchId = (int)($_POST['pitch_id'] ?? 0);
+        $courtNumber = (int)($_POST['court_number'] ?? 0);
+        $result = $this->booking->transferAndExtendActiveBooking(
+            (int)$id,
+            $pitchId,
+            $courtNumber,
+            (int)$this->currentUserId()
+        );
+        if (!$result['success']) {
+            setFlash('error', $result['error']);
+        } else {
+            setFlash(
+                'success',
+                'Đã chuyển khách sang ' . $result['pitch_name']
+                    . ' - Sân ' . $result['court_number']
+                    . ' và gia hạn đến ' . substr($result['end_time'], 0, 5)
+                    . '. Chi phí gia hạn ' . formatMoney($result['amount'])
+                    . ' đã được ghi vào hóa đơn.'
+            );
+        }
+        redirect('admin/pitches/operating');
+    }
+
     public function serviceSaleInvoice($id)
     {
         $sale = $this->serviceSale->findForInvoice((int)$id);
