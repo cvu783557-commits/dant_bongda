@@ -125,43 +125,6 @@ class PitchMerge extends Model
 
     public function create(array $data, int $createdBy, ?int $reservedForUserId = null): array
     {
-<<<<<<< HEAD
-        $rawPitchIds = $data['pitch_ids'] ?? [];
-
-if (!is_array($rawPitchIds)) {
-    return ['success' => false, 'error' => 'Danh sách sân được chọn không hợp lệ.'];
-}
-
-$componentKeys = [];
-
-foreach ($rawPitchIds as $value) {
-    if (is_int($value) || (is_string($value) && preg_match('/^[1-9]\d*$/D', $value))) {
-        $pitchId = (int)$value;
-        $courtNumber = 1;
-    } elseif (
-        is_string($value)
-        && preg_match('/^([1-9]\d*):([1-9]\d*)$/D', $value, $matches)
-    ) {
-        $pitchId = (int)$matches[1];
-        $courtNumber = (int)$matches[2];
-    } else {
-        return ['success' => false, 'error' => 'Thông tin sân được chọn không hợp lệ.'];
-    }
-
-    if ($pitchId <= 0 || $courtNumber <= 0) {
-        return ['success' => false, 'error' => 'ID sân hoặc số sân con không hợp lệ.'];
-    }
-
-    $componentKeys[] = $pitchId . ':' . $courtNumber;
-}
-
-$componentKeys = array_values(array_unique($componentKeys));
-
-$pitchIds = array_values(array_unique(array_map(
-    static fn ($key) => (int)substr($key, 0, strpos($key, ':')),
-    $componentKeys
-)));
-=======
         $componentKeys = array_values(array_unique(array_map(
             static function ($value) {
                 if (is_string($value) && preg_match('/^(\d+):(\d+)$/', $value, $matches)) {
@@ -175,7 +138,6 @@ $pitchIds = array_values(array_unique(array_map(
             static fn ($key) => (int)substr($key, 0, strpos($key, ':')),
             $componentKeys
         )));
->>>>>>> origin/main
         if (count($componentKeys) < 2) {
             return ['success' => false, 'error' => 'Chọn ít nhất hai sân để ghép.'];
         }
@@ -439,76 +401,6 @@ $pitchIds = array_values(array_unique(array_map(
                 'error' => $e instanceof \RuntimeException
                     ? $e->getMessage()
                     : 'Không thể ghép sân cho yêu cầu này. Vui lòng thử lại.',
-            ];
-        }
-    }
-
-    public function cancel(int $mergeId): array
-    {
-        $this->connection->beginTransaction();
-        try {
-            $merge = $this->connection->executeQuery(
-                "SELECT * FROM pitch_merges WHERE id = ? FOR UPDATE",
-                [$mergeId]
-            )->fetchAssociative();
-            if (!$merge || $merge['status'] !== 'active') {
-                throw new \RuntimeException('Lịch ghép không tồn tại hoặc đã hủy.');
-            }
-
-            $this->connection->executeQuery(
-                'SELECT id FROM pitches WHERE id = ? FOR UPDATE',
-                [(int)$merge['merged_pitch_id']]
-            );
-            $bookings = $this->connection->executeQuery(
-                "SELECT id FROM bookings
-                 WHERE pitch_id = ? AND booking_date = ?
-                   AND status IN ('pending','confirmed','in_progress')
-                   AND start_time < ? AND end_time > ?
-                 LIMIT 1 FOR UPDATE",
-                [
-                    (int)$merge['merged_pitch_id'],
-                    $merge['merge_date'],
-                    $merge['end_time'],
-                    $merge['start_time'],
-                ]
-            )->fetchAssociative();
-            if ($bookings) {
-                throw new \RuntimeException('Không thể hủy lịch ghép vì đã có booking đang hiệu lực.');
-            }
-
-            $this->connection->executeStatement(
-                "UPDATE pitch_merges SET status = 'cancelled', updated_at = NOW() WHERE id = ?",
-                [$mergeId]
-            );
-            $this->connection->executeStatement(
-                "UPDATE pitches SET status = 'inactive'
-                 WHERE id = ? AND is_merged = 1",
-                [(int)$merge['merged_pitch_id']]
-            );
-            $this->connection->executeStatement(
-                'DELETE FROM pitch_locks WHERE pitch_merge_id = ?',
-                [$mergeId]
-            );
-            $this->connection->executeStatement(
-                "UPDATE pitch_merge_requests SET status = 'cancelled', updated_at = NOW()
-                 WHERE pitch_merge_id = ? AND status = 'matched'",
-                [$mergeId]
-            );
-
-            $this->connection->commit();
-            return ['success' => true];
-        } catch (\Throwable $e) {
-            if ($this->connection->isTransactionActive()) {
-                $this->connection->rollBack();
-            }
-            if (!($e instanceof \RuntimeException)) {
-                error_log('Pitch merge cancellation failed: ' . $e->getMessage());
-            }
-            return [
-                'success' => false,
-                'error' => $e instanceof \RuntimeException
-                    ? $e->getMessage()
-                    : 'Không thể hủy lịch ghép. Vui lòng thử lại.',
             ];
         }
     }
