@@ -41,5 +41,7 @@
 @include('partials.footer')
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+{{-- Tự động đồng bộ: khi phía user thay đổi dữ liệu, trang admin đang mở sẽ tự tải lại --}}
+<script src="<?php echo route('site-sync'); ?>" defer></script>
 </body>
 </html>

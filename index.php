@@ -16,9 +16,13 @@ if ($basePath !== '' && str_starts_with($requestPath, $basePath . '/')) {
     $requestPath = substr($requestPath, strlen($basePath));
 }
 
+// Đồng bộ 2 chiều: mọi POST làm thay đổi dữ liệu (cả phía admin lẫn phía user)
+// đều tăng "revision". Mọi trang đang mở (admin lẫn user) đều poll /site-revision
+// để tự động tải lại khi phát hiện revision thay đổi.
+// Bỏ qua các endpoint xác thực để tránh reload vô ích khi đăng nhập/đăng ký/đăng xuất.
 if (
     $requestMethod === 'POST'
-    && preg_match('~^/admin/(?!login(?:/|$)|register(?:/|$)|logout(?:/|$))~', $requestPath)
+    && !preg_match('~^/(admin/)?(login|register|logout|verify-email)(?:/|$)~', $requestPath)
 ) {
     register_shutdown_function(static function () {
         try {
