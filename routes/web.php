@@ -61,6 +61,7 @@ $router->post('/my-bookings/(\d+)/service-requests', PitchController::class . '@
 $router->post('/my-bookings/(\d+)/rating', PitchController::class . '@rateBooking');
 $router->get('/notifications', PitchController::class . '@notifications');
 $router->post('/notifications/(\d+)/read', PitchController::class . '@markNotificationRead');
+$router->post('/notifications/(\d+)/delete', PitchController::class . '@deleteNotification');
 $router->post('/notifications/read-all', PitchController::class . '@markAllNotificationsRead');
 
 $router->get('/pitches/(\d+)',  PitchController::class . '@show');

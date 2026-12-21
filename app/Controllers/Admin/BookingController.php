@@ -786,6 +786,30 @@ class BookingController extends Controller
             }
         }
         $bookings = array_values($grouped);
+        $statusOrder = [
+            Booking::STATUS_PENDING => 0,
+            Booking::STATUS_CONFIRMED => 1,
+            Booking::STATUS_IN_PROGRESS => 2,
+            Booking::STATUS_COMPLETED => 3,
+            Booking::STATUS_CANCELLED => 4,
+        ];
+        usort($bookings, static function (array $left, array $right) use ($statusOrder): int {
+            $statusComparison = ($statusOrder[$left['status']] ?? PHP_INT_MAX)
+                <=> ($statusOrder[$right['status']] ?? PHP_INT_MAX);
+            if ($statusComparison !== 0) {
+                return $statusComparison;
+            }
+
+            $createdAtComparison = strcmp(
+                (string)($right['created_at'] ?? ''),
+                (string)($left['created_at'] ?? '')
+            );
+            if ($createdAtComparison !== 0) {
+                return $createdAtComparison;
+            }
+
+            return (int)$right['id'] <=> (int)$left['id'];
+        });
 
         $success = getFlash('success');
         $error   = getFlash('error');
@@ -902,13 +926,23 @@ class BookingController extends Controller
         }
 
         $token = $_POST['checkin_token'] ?? '';
-        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/i', $token)) {
+        if (!is_string($token)) {
             setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
             redirect('admin/check-in');
             return;
         }
 
+        $token = trim($token);
+        if (preg_match('/^BALL247-CHECKIN:([a-f0-9]{64})$/i', $token, $matches)) {
+            $token = $matches[1];
+        }
         $token = strtolower($token);
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            setFlash('error', 'Mã QR không đúng hoặc không hợp lệ. Vui lòng quét lại mã trên đơn đặt sân.');
+            redirect('admin/check-in');
+            return;
+        }
+
         $booking = $this->booking->findByCheckInToken($token);
         if (!$booking) {
             setFlash('error', 'QR này không thuộc đơn đặt sân hợp lệ của Ball247 hoặc mã đã bị thay đổi. Vui lòng yêu cầu khách mở lại mã QR mới nhất.');
@@ -1446,6 +1480,10 @@ class BookingController extends Controller
             setFlash('error', $result['error']);
             redirect('admin/bookings/' . $id . '/edit');
             return;
+        }
+
+        if (!empty($update['status']) && $booking['status'] !== $update['status']) {
+            $this->sendBookingStatusEmail((int)$id, $update['status']);
         }
 
         // Nếu quản trị vừa xác nhận tiền cọc (paid_amount >= deposit) và trước đó chưa đủ cọc

@@ -60,7 +60,7 @@ class Notification extends Model
     public function forUser(int $userId): array
     {
         return $this->connection->executeQuery(
-            "SELECT id, type, title, message, url, is_read, created_at
+            "SELECT id, type, title, message, url, dedupe_key, is_read, created_at
              FROM {$this->table}
              WHERE user_id = ?
              ORDER BY created_at DESC, id DESC
@@ -82,6 +82,14 @@ class Notification extends Model
         return $this->connection->executeStatement(
             "UPDATE {$this->table} SET is_read = 1
              WHERE id = ? AND user_id = ? AND is_read = 0",
+            [$notificationId, $userId]
+        ) === 1;
+    }
+
+    public function deleteForUser(int $notificationId, int $userId): bool
+    {
+        return $this->connection->executeStatement(
+            "DELETE FROM {$this->table} WHERE id = ? AND user_id = ?",
             [$notificationId, $userId]
         ) === 1;
     }

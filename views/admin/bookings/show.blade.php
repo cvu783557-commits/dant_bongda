@@ -183,32 +183,6 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
             </div>
         <?php endif; ?>
 
-        <?php if (!empty($history)): ?>
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-transparent"><h5 class="fw-bold mb-0">📜 Lịch sử đặt sân của KH này</h5></div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr><th>Mã</th><th>Sân</th><th>Ngày</th><th>Giờ</th><th>Tiền</th><th>TT</th></tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach (array_slice($history, 0, 10) as $h): ?>
-                                <tr style="cursor:pointer;" onclick="location.href='<?php echo route('admin/bookings/' . $h['id']); ?>'">
-                                    <td class="fw-semibold"><?php echo bookingCode($h['id']); ?></td>
-                                    <td><?php echo e($h['pitch_name'] ?? ''); ?></td>
-                                    <td><?php echo formatDate($h['booking_date']); ?></td>
-                                    <td><?php echo formatTime($h['start_time']).'-'.formatTime($h['end_time']); ?></td>
-                                    <td class="fw-semibold text-success"><?php echo formatMoney($h['total_price']); ?></td>
-                                    <td><?php echo bookingStatusBadge($h['status']); ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        <?php endif; ?>
     </div>
 
     <!-- CỘT PHẢI -->

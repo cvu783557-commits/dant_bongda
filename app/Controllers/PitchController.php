@@ -575,6 +575,17 @@ class PitchController extends Controller
         }
 
         $currentUser = $this->user->getActiveUser();
+        $old = is_array($_SESSION['old'] ?? null) ? $_SESSION['old'] : [];
+        foreach ([
+            'booking_mode',
+            'booking_start_date',
+            'booking_weekdays',
+            'booking_weekday_slots',
+        ] as $field) {
+            if (isset($_GET[$field])) {
+                $old[$field] = $_GET[$field];
+            }
+        }
         return view('pitches.show', [
             'pitch'         => $pitch,
             'merge'         => $merge,
@@ -599,7 +610,7 @@ class PitchController extends Controller
             'bookingStartDate' => $date >= date('Y-m-d') ? $date : date('Y-m-d'),
             'success'       => $success,
             'error'         => $error,
-            'old'           => $_SESSION['old'] ?? [],
+            'old'           => $old,
             'timePrices'    => $timePrices,
             'currentUser'   => $currentUser,
             'notificationCount' => ($currentUser['role'] ?? '') === 'USER'
@@ -1891,6 +1902,18 @@ class PitchController extends Controller
         }
 
         $bookings = $this->booking->getForUser((int)$currentUser['id']);
+        $seriesSeen = [];
+        $bookings = array_values(array_filter($bookings, static function (array $booking) use (&$seriesSeen): bool {
+            $seriesId = (int)($booking['series_id'] ?? 0);
+            if ($seriesId <= 0) {
+                return true;
+            }
+            if (isset($seriesSeen[$seriesId])) {
+                return false;
+            }
+            $seriesSeen[$seriesId] = true;
+            return true;
+        }));
         $serviceRequests = $this->serviceRequest->forCustomer((int)$currentUser['id']);
         $seriesCheckInTokens = [];
         $seriesDateRanges = [];
@@ -2096,8 +2119,38 @@ class PitchController extends Controller
             return;
         }
 
+        $notifications = $this->notification->forUser((int)$currentUser['id']);
+        foreach ($notifications as &$notification) {
+            $notification['checkin_token'] = null;
+            $notification['checkin_payload'] = null;
+
+            if (($notification['type'] ?? '') !== 'booking_confirmed') {
+                continue;
+            }
+
+            if (!preg_match('/^booking:status:(\d+):confirmed$/', (string)($notification['dedupe_key'] ?? ''), $matches)) {
+                continue;
+            }
+
+            $booking = $this->booking->find((int)$matches[1]);
+            if (!$booking || ($booking['status'] ?? '') !== Booking::STATUS_CONFIRMED) {
+                continue;
+            }
+
+            $checkInToken = $this->booking->getOrCreateCheckInToken(
+                (int)$booking['id'],
+                (int)$currentUser['id']
+            );
+
+            if ($checkInToken !== null) {
+                $notification['checkin_token'] = $checkInToken;
+                $notification['checkin_payload'] = 'BALL247-CHECKIN:' . $checkInToken;
+            }
+        }
+        unset($notification);
+
         return view('notifications.index', [
-            'notifications' => $this->notification->forUser((int)$currentUser['id']),
+            'notifications' => $notifications,
             'unreadCount' => $this->notification->unreadCount((int)$currentUser['id']),
             'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
             'success' => getFlash('success'),
@@ -2124,6 +2177,31 @@ class PitchController extends Controller
         if (!$this->notification->markRead((int)$id, (int)$currentUser['id'])) {
             setFlash('error', 'Thông báo không tồn tại hoặc đã được đọc.');
         }
+        redirect('notifications');
+    }
+
+    public function deleteNotification($id)
+    {
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để quản lý thông báo.');
+            redirect('login');
+            return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST'
+            || !isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên yêu cầu không hợp lệ hoặc đã hết hạn.');
+            redirect('notifications');
+            return;
+        }
+
+        if (!$this->notification->deleteForUser((int)$id, (int)$currentUser['id'])) {
+            setFlash('error', 'Thông báo không tồn tại hoặc không thể xóa.');
+            redirect('notifications');
+            return;
+        }
+
+        setFlash('success', 'Đã xóa thông báo.');
         redirect('notifications');
     }
 

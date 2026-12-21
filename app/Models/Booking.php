@@ -479,8 +479,11 @@ class Booking extends Model
              LEFT JOIN users u ON u.id = b.created_by
              LEFT JOIN pitch_ratings pr ON pr.booking_id = b.id AND pr.customer_user_id = b.created_by
              WHERE b.created_by = ?
-             ORDER BY b.booking_date DESC, b.start_time DESC, b.id DESC",
-            [$userId]
+             ORDER BY
+                 CASE WHEN b.status = ? THEN 0 ELSE 1 END,
+                 COALESCE(b.updated_at, b.created_at) DESC,
+                 b.id DESC",
+            [$userId, self::STATUS_CONFIRMED]
         )->fetchAllAssociative();
     }
 
@@ -550,7 +553,25 @@ class Booking extends Model
 
     public function findByCheckInToken(string $token): ?array
     {
+        $token = trim($token);
+        if (preg_match('/^BALL247-CHECKIN:([a-f0-9]{64})$/i', $token, $matches)) {
+            $token = $matches[1];
+        }
+        $token = strtolower($token);
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            return null;
+        }
+
         $today = date('Y-m-d');
+        $booking = $this->connection->executeQuery(
+            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
+            [$token]
+        )->fetchAssociative();
+
+        if ($booking) {
+            return $booking;
+        }
+
         $booking = $this->connection->executeQuery(
             $this->buildBaseQuery() . "
              AND b.booking_date = ? AND b.status IN (?, ?)
@@ -565,10 +586,7 @@ class Booking extends Model
             return $booking;
         }
 
-        return $this->connection->executeQuery(
-            $this->buildBaseQuery() . " AND b.checkin_token = ? LIMIT 1",
-            [$token]
-        )->fetchAssociative() ?: null;
+        return null;
     }
 
     public function findCheckInDetails(int $id): ?array
@@ -1450,7 +1468,27 @@ class Booking extends Model
             $sqlParts[] = "paid_amount = ?";     $params[] = $paid;
             if (isset($data['payment_method'])) { $sqlParts[] = "payment_method = ?"; $params[] = $data['payment_method']; }
             $sqlParts[] = "payment_status = ?";  $params[] = $payStatus;
-            if (isset($data['status']))         { $sqlParts[] = "status = ?";          $params[] = $data['status']; }
+            if (isset($data['status'])) {
+                $sqlParts[] = "status = ?";
+                $params[] = $data['status'];
+                if ($data['status'] === self::STATUS_CONFIRMED && $date >= date('Y-m-d')) {
+                    $checkInToken = !empty($booking['checkin_token'])
+                        ? (string)$booking['checkin_token']
+                        : bin2hex(random_bytes(32));
+                    $sqlParts[] = "checkin_token = ?";
+                    $params[] = $checkInToken;
+
+                    if (!empty($booking['series_id'])) {
+                        $seriesToken = bin2hex(random_bytes(32));
+                        $this->connection->executeStatement(
+                            "UPDATE booking_series
+                             SET checkin_token = COALESCE(checkin_token, ?)
+                             WHERE id = ?",
+                            [$seriesToken, (int)$booking['series_id']]
+                        );
+                    }
+                }
+            }
             if (isset($data['note']))           { $sqlParts[] = "note = ?";            $params[] = trim($data['note']); }
             if (array_key_exists('cancellation_reason', $data)) {
                 $sqlParts[] = "cancellation_reason = ?";
@@ -1916,6 +1954,13 @@ class Booking extends Model
                      SET status = ?, updated_at = NOW()
                      WHERE series_id = ? AND status = ?",
                     [$newStatus, $seriesId, self::STATUS_PENDING]
+                );
+                $seriesToken = bin2hex(random_bytes(32));
+                $this->connection->executeStatement(
+                    "UPDATE booking_series
+                     SET checkin_token = COALESCE(checkin_token, ?)
+                     WHERE id = ?",
+                    [$seriesToken, $seriesId]
                 );
                 $this->connection->commit();
                 return ['success' => true];
