@@ -786,6 +786,30 @@ class BookingController extends Controller
             }
         }
         $bookings = array_values($grouped);
+        $statusOrder = [
+            Booking::STATUS_PENDING => 0,
+            Booking::STATUS_CONFIRMED => 1,
+            Booking::STATUS_IN_PROGRESS => 2,
+            Booking::STATUS_COMPLETED => 3,
+            Booking::STATUS_CANCELLED => 4,
+        ];
+        usort($bookings, static function (array $left, array $right) use ($statusOrder): int {
+            $statusComparison = ($statusOrder[$left['status']] ?? PHP_INT_MAX)
+                <=> ($statusOrder[$right['status']] ?? PHP_INT_MAX);
+            if ($statusComparison !== 0) {
+                return $statusComparison;
+            }
+
+            $createdAtComparison = strcmp(
+                (string)($right['created_at'] ?? ''),
+                (string)($left['created_at'] ?? '')
+            );
+            if ($createdAtComparison !== 0) {
+                return $createdAtComparison;
+            }
+
+            return (int)$right['id'] <=> (int)$left['id'];
+        });
 
         $success = getFlash('success');
         $error   = getFlash('error');
