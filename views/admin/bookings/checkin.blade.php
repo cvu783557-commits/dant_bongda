@@ -380,9 +380,64 @@
 
     function extractToken(rawText) {
         const value = String(rawText || '').trim();
-        const prefixedToken = value.match(/^BALL247-CHECKIN:([a-fA-F0-9]{64})$/);
+        const prefixedToken = value.match(/^BALL247-CHECKIN:([a-f0-9]{64})$/i);
         if (prefixedToken) return prefixedToken[1].toLowerCase();
         return /^[a-fA-F0-9]{64}$/.test(value) ? value.toLowerCase() : '';
+    }
+
+    async function detectQrWithBrowser(file) {
+        if (!('BarcodeDetector' in window) || !window.createImageBitmap) return null;
+
+        let bitmap;
+        try {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            bitmap = await createImageBitmap(file);
+            const codes = await detector.detect(bitmap);
+            return codes.length ? codes[0].rawValue : null;
+        } catch (error) {
+            return null;
+        } finally {
+            if (bitmap) bitmap.close();
+        }
+    }
+
+    async function upscaleQrImage(file) {
+        const bitmap = await createImageBitmap(file);
+        try {
+            const scale = Math.max(1, Math.min(4, 1600 / Math.max(bitmap.width, bitmap.height)));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Không thể xử lý ảnh QR.');
+            context.imageSmoothingEnabled = false;
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+            const blob = await new Promise(function (resolve) {
+                canvas.toBlob(resolve, 'image/png');
+            });
+            if (!blob) throw new Error('Không thể tạo ảnh QR để quét.');
+            return new File([blob], 'checkin-qr.png', { type: 'image/png' });
+        } finally {
+            bitmap.close();
+        }
+    }
+
+    async function scanQrImage(file) {
+        const browserResult = await detectQrWithBrowser(file);
+        if (browserResult) return browserResult;
+
+        const scanner = new Html5Qrcode('qrScannerReader');
+        try {
+            try {
+                return await scanner.scanFile(file, false);
+            } catch (firstError) {
+                const enlargedFile = await upscaleQrImage(file);
+                return await scanner.scanFile(enlargedFile, false);
+            }
+        } finally {
+            try { scanner.clear(); } catch (error) {}
+        }
     }
 
     input.addEventListener('invalid', function () {
@@ -507,14 +562,14 @@
             return;
         }
 
-        const scanner = new Html5Qrcode('qrScannerReader');
+        submitted = false;
         try {
-            const result = await scanner.scanFile(imageInput.files[0], true);
+            const result = await scanQrImage(imageInput.files[0]);
             onQrSuccess(result);
         } catch (error) {
-            showMessage('Không đọc được QR trong ảnh. Hãy chọn ảnh rõ hơn hoặc quét lại bằng camera.', 'danger');
+            showMessage('Không đọc được QR trong ảnh. Hãy cắt ảnh sát mã QR, chọn ảnh rõ nét hơn hoặc quét bằng camera.', 'danger');
         } finally {
-            try { scanner.clear(); } catch (error) {}
+            imageInput.value = '';
         }
     });
 

@@ -60,7 +60,7 @@ class Notification extends Model
     public function forUser(int $userId): array
     {
         return $this->connection->executeQuery(
-            "SELECT id, type, title, message, url, is_read, created_at
+            "SELECT id, type, title, message, url, dedupe_key, is_read, created_at
              FROM {$this->table}
              WHERE user_id = ?
              ORDER BY created_at DESC, id DESC

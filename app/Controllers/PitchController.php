@@ -1902,6 +1902,18 @@ class PitchController extends Controller
         }
 
         $bookings = $this->booking->getForUser((int)$currentUser['id']);
+        $seriesSeen = [];
+        $bookings = array_values(array_filter($bookings, static function (array $booking) use (&$seriesSeen): bool {
+            $seriesId = (int)($booking['series_id'] ?? 0);
+            if ($seriesId <= 0) {
+                return true;
+            }
+            if (isset($seriesSeen[$seriesId])) {
+                return false;
+            }
+            $seriesSeen[$seriesId] = true;
+            return true;
+        }));
         $serviceRequests = $this->serviceRequest->forCustomer((int)$currentUser['id']);
         $seriesCheckInTokens = [];
         $seriesDateRanges = [];
@@ -2107,8 +2119,38 @@ class PitchController extends Controller
             return;
         }
 
+        $notifications = $this->notification->forUser((int)$currentUser['id']);
+        foreach ($notifications as &$notification) {
+            $notification['checkin_token'] = null;
+            $notification['checkin_payload'] = null;
+
+            if (($notification['type'] ?? '') !== 'booking_confirmed') {
+                continue;
+            }
+
+            if (!preg_match('/^booking:status:(\d+):confirmed$/', (string)($notification['dedupe_key'] ?? ''), $matches)) {
+                continue;
+            }
+
+            $booking = $this->booking->find((int)$matches[1]);
+            if (!$booking || ($booking['status'] ?? '') !== Booking::STATUS_CONFIRMED) {
+                continue;
+            }
+
+            $checkInToken = $this->booking->getOrCreateCheckInToken(
+                (int)$booking['id'],
+                (int)$currentUser['id']
+            );
+
+            if ($checkInToken !== null) {
+                $notification['checkin_token'] = $checkInToken;
+                $notification['checkin_payload'] = 'BALL247-CHECKIN:' . $checkInToken;
+            }
+        }
+        unset($notification);
+
         return view('notifications.index', [
-            'notifications' => $this->notification->forUser((int)$currentUser['id']),
+            'notifications' => $notifications,
             'unreadCount' => $this->notification->unreadCount((int)$currentUser['id']),
             'notificationCount' => $this->notification->unreadCount((int)$currentUser['id']),
             'success' => getFlash('success'),

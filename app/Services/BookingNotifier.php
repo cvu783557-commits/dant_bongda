@@ -184,12 +184,7 @@ class BookingNotifier
             if ($status === Booking::STATUS_CONFIRMED) {
                 $creatorId = (int)($booking['created_by'] ?? 0);
                 $checkInToken = null;
-                if (!empty($booking['series_id'])) {
-                    $checkInToken = $this->booking->getOrCreateSeriesCheckInToken(
-                        (int)$booking['series_id'],
-                        $creatorId
-                    );
-                } elseif ($creatorId > 0) {
+                if ($creatorId > 0) {
                     $checkInToken = $this->booking->getOrCreateCheckInToken(
                         (int)$booking['id'],
                         $creatorId
@@ -199,7 +194,7 @@ class BookingNotifier
                 if ($checkInToken !== null) {
                     $qrPayload = 'BALL247-CHECKIN:' . $checkInToken;
                     $qrImageUrl = 'https://api.qrserver.com/v1/create-qr-code/'
-                        . '?size=300x300&margin=12&data=' . rawurlencode($qrPayload);
+                        . '?size=400x400&margin=12&data=' . rawurlencode($qrPayload);
                 }
             }
 
