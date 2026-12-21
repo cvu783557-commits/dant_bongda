@@ -86,6 +86,14 @@ class Notification extends Model
         ) === 1;
     }
 
+    public function deleteForUser(int $notificationId, int $userId): bool
+    {
+        return $this->connection->executeStatement(
+            "DELETE FROM {$this->table} WHERE id = ? AND user_id = ?",
+            [$notificationId, $userId]
+        ) === 1;
+    }
+
     public function markAllRead(int $userId): void
     {
         $this->connection->executeStatement(

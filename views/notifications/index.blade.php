@@ -43,12 +43,22 @@
                             <time class="small text-secondary"><?php echo e($notification['created_at']); ?></time>
                             <div><a href="<?php echo e($notification['url']); ?>" class="small">Xem đơn đặt sân</a></div>
                         </div>
-                        <?php if (empty($notification['is_read'])): ?>
-                            <form method="post" action="<?php echo route('notifications/' . (int)$notification['id'] . '/read'); ?>">
+                        <div class="d-flex flex-wrap gap-2">
+                            <?php if (empty($notification['is_read'])): ?>
+                                <form method="post" action="<?php echo route('notifications/' . (int)$notification['id'] . '/read'); ?>">
+                                    <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Đánh dấu đã đọc</button>
+                                </form>
+                            <?php endif; ?>
+                            <form method="post"
+                                  action="<?php echo route('notifications/' . (int)$notification['id'] . '/delete'); ?>"
+                                  onsubmit="return confirm('Bạn có chắc muốn xóa thông báo này?');">
                                 <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
-                                <button type="submit" class="btn btn-sm btn-outline-secondary">Đánh dấu đã đọc</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Xóa thông báo">
+                                    <span aria-hidden="true">🗑</span> Xóa
+                                </button>
                             </form>
-                        <?php endif; ?>
+                        </div>
                     </div>
                 </article>
             <?php endforeach; ?>

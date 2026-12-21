@@ -2138,6 +2138,31 @@ class PitchController extends Controller
         redirect('notifications');
     }
 
+    public function deleteNotification($id)
+    {
+        $currentUser = $this->user->getActiveUser();
+        if (!$currentUser || ($currentUser['role'] ?? '') !== 'USER') {
+            setFlash('error', 'Vui lòng đăng nhập tài khoản khách hàng để quản lý thông báo.');
+            redirect('login');
+            return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST'
+            || !isValidCsrfToken($_POST['_csrf_token'] ?? null)) {
+            setFlash('error', 'Phiên yêu cầu không hợp lệ hoặc đã hết hạn.');
+            redirect('notifications');
+            return;
+        }
+
+        if (!$this->notification->deleteForUser((int)$id, (int)$currentUser['id'])) {
+            setFlash('error', 'Thông báo không tồn tại hoặc không thể xóa.');
+            redirect('notifications');
+            return;
+        }
+
+        setFlash('success', 'Đã xóa thông báo.');
+        redirect('notifications');
+    }
+
     public function markAllNotificationsRead()
     {
         $currentUser = $this->user->getActiveUser();
