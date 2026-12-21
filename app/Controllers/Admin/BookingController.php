@@ -773,6 +773,21 @@ class BookingController extends Controller
         redirect(str_replace(rtrim(base_url(), '/') . '/', '', $ref));
     }
 
+    private function notifyAutoConfirmedBooking(int $bookingId): void
+    {
+        try {
+            $this->notification->createForBookingOwner(
+                $bookingId,
+                'booking_confirmed',
+                'Đơn đặt sân đã được tự động xác nhận',
+                'Đơn đặt sân đã được xác nhận sau khi nhận đủ tiền cọc.',
+                'booking:status:' . $bookingId . ':' . Booking::STATUS_CONFIRMED
+            );
+        } catch (\Throwable $e) {
+            error_log('Unable to notify auto-confirmed booking #' . $bookingId . ': ' . $e->getMessage());
+        }
+    }
+
     /* ============================================================
      *  THÊM THANH TOÁN (từ trang chi tiết)
      * ============================================================ */
@@ -802,6 +817,9 @@ class BookingController extends Controller
             setFlash('error', $res['error']);
         } else {
             setFlash('success', 'Thanh toán ' . formatMoney($amount) . ' thành công');
+            if (!empty($res['auto_confirmed'])) {
+                $this->notifyAutoConfirmedBooking((int)$id);
+            }
         }
         redirect('admin/bookings/' . $id);
     }

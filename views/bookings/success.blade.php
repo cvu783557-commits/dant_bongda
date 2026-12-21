@@ -54,8 +54,14 @@
                 </div>
                 <h3 class="fw-bold text-success mb-2">Thông tin đặt sân</h3>
                 <p class="text-muted mb-4">
-                    <?php if ((float)$booking['paid_amount'] >= (float)$booking['deposit'] && (float)$booking['deposit'] > 0): ?>
-                        Đặt cọc VNPay đã được xác nhận. Chúng tôi sẽ liên hệ để xác nhận lịch sân.
+                    <?php if ($booking['status'] === \App\Models\Booking::STATUS_CONFIRMED
+                        && (float)$booking['deposit'] > 0
+                        && (float)$booking['paid_amount'] + 0.0001 >= (float)$booking['deposit']): ?>
+                        Đã nhận đủ tiền cọc và lịch sân được tự động xác nhận.
+                    <?php elseif ($booking['status'] === \App\Models\Booking::STATUS_CONFIRMED): ?>
+                        Lịch sân đã được quản lý xác nhận.
+                    <?php elseif ((float)$booking['paid_amount'] >= (float)$booking['deposit'] && (float)$booking['deposit'] > 0): ?>
+                        Đã nhận tiền cọc; lịch sân đang chờ xác nhận.
                     <?php else: ?>
                         Đơn đang chờ thanh toán tiền cọc VNPay; lịch chỉ được xác nhận sau khi thanh toán thành công.
                     <?php endif; ?>
@@ -69,7 +75,7 @@
                     <div class="row mb-2">
                         <div class="col-5 text-muted">Trạng thái:</div>
                         <div class="col-7">
-                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Chờ xác nhận</span>
+                            <?php echo bookingStatusBadge($booking['status']); ?>
                         </div>
                     </div>
                     <div class="row mb-2">

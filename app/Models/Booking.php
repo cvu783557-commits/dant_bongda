@@ -571,6 +571,26 @@ class Booking extends Model
         return $id ? (int)$id : null;
     }
 
+    private function autoConfirmPendingBooking(int $bookingId): bool
+    {
+        return $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET status = ?, updated_at = NOW()
+             WHERE id = ? AND status = ?",
+            [self::STATUS_CONFIRMED, $bookingId, self::STATUS_PENDING]
+        ) === 1;
+    }
+
+    private function autoConfirmPendingSeries(int $seriesId): bool
+    {
+        return $this->connection->executeStatement(
+            "UPDATE {$this->table}
+             SET status = ?, updated_at = NOW()
+             WHERE series_id = ? AND status = ?",
+            [self::STATUS_CONFIRMED, $seriesId, self::STATUS_PENDING]
+        ) > 0;
+    }
+
     public function recordSeriesVnpayDeposit(int $seriesId, ?string $transactionNo = null): array
     {
         $this->connection->beginTransaction();
@@ -629,9 +649,11 @@ class Booking extends Model
                     [$transactionNo, $seriesId]
                 );
             }
+            $autoConfirmed = (float)$series['deposit'] > 0
+                && $this->autoConfirmPendingSeries($seriesId);
 
             $this->connection->commit();
-            return ['success' => true];
+            return ['success' => true, 'auto_confirmed' => $autoConfirmed];
         } catch (\Throwable $e) {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
@@ -862,10 +884,17 @@ class Booking extends Model
                      WHERE id = ?",
                     [$seriesPaid, $seriesPaymentStatus, $seriesId]
                 );
+                $autoConfirmed = (float)$series['deposit'] > 0
+                    && $seriesPaid + 0.0001 >= (float)$series['deposit']
+                    && $this->autoConfirmPendingSeries($seriesId);
             }
+        } else {
+            $autoConfirmed = (float)$booking['deposit'] > 0
+                && $paid + 0.0001 >= (float)$booking['deposit']
+                && $this->autoConfirmPendingBooking((int)$id);
         }
 
-        return ['success' => true];
+        return ['success' => true, 'auto_confirmed' => $autoConfirmed ?? false];
     }
 
     public function recordVnpayDeposit(int $id, ?string $transactionNo = null): array
@@ -905,9 +934,11 @@ class Booking extends Model
                     [$transactionNo, $id]
                 );
             }
+            $autoConfirmed = $paid + 0.0001 >= $deposit
+                && $this->autoConfirmPendingBooking($id);
 
             $this->connection->commit();
-            return ['success' => true];
+            return ['success' => true, 'auto_confirmed' => $autoConfirmed];
         } catch (\Throwable $e) {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();

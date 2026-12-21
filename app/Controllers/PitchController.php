@@ -676,6 +676,23 @@ class PitchController extends Controller
         exit;
     }
 
+    private function notifyAutoConfirmedBooking(int $bookingId, bool $isMonthly): void
+    {
+        try {
+            $this->notification->createForBookingOwner(
+                $bookingId,
+                'booking_confirmed',
+                'Đơn đặt sân đã được tự động xác nhận',
+                $isMonthly
+                    ? 'Gói đặt sân tháng đã được xác nhận sau khi nhận đủ tiền cọc.'
+                    : 'Đơn đặt sân #' . $bookingId . ' đã được xác nhận sau khi nhận đủ tiền cọc.',
+                'booking:status:' . $bookingId . ':' . Booking::STATUS_CONFIRMED
+            );
+        } catch (\Throwable $e) {
+            error_log('Unable to notify auto-confirmed booking #' . $bookingId . ': ' . $e->getMessage());
+        }
+    }
+
     public function vnpayReturn()
     {
         try {
@@ -738,6 +755,9 @@ class PitchController extends Controller
                     'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
                     'payment:booking:' . (int)$bookingId
                 );
+                if (!empty($payment['auto_confirmed'])) {
+                    $this->notifyAutoConfirmedBooking((int)$bookingId, $isMonthly);
+                }
             }
         } else {
             setFlash('error', 'Giao dịch VNPay chưa thành công. Đơn đặt sân đang chờ thanh toán.');
@@ -815,6 +835,9 @@ class PitchController extends Controller
             'VNPay đã xác nhận tiền đặt cọc cho đơn #' . (int)$bookingId . '.',
             'payment:booking:' . (int)$bookingId
         );
+        if (!empty($payment['auto_confirmed'])) {
+            $this->notifyAutoConfirmedBooking((int)$bookingId, $isMonthly);
+        }
         echo json_encode(['RspCode' => '00', 'Message' => 'Confirm Success']);
     }
 

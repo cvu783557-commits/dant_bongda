@@ -160,7 +160,9 @@ $reset_url = route('admin/bookings');
                                     <a href="<?php echo route('admin/bookings/' . $b['id'] . '/edit'); ?>" class="btn btn-sm btn-outline-secondary">Sửa</a>
                                 <?php endif; ?>
 
-                                <?php if (!empty($canConfirm) && $b['status'] === 'pending'): ?>
+                                <?php if (!empty($canConfirm) && $b['status'] === 'pending'
+                                    && ((float)($b['deposit'] ?? 0) <= 0
+                                        || (float)($b['paid_amount'] ?? 0) + 0.0001 < (float)$b['deposit'])): ?>
                                     <form method="post" action="<?php echo route('admin/bookings/' . $b['id'] . '/confirm'); ?>" class="d-inline">
                                         <button type="submit" class="btn btn-sm btn-success">Xác nhận</button>
                                     </form>

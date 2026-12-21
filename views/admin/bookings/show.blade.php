@@ -47,7 +47,9 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3 d-flex gap-2 flex-wrap">
         <div class="d-flex gap-2 flex-wrap">
-            <?php if (!empty($canConfirm) && $stt === 'pending'): ?>
+            <?php if (!empty($canConfirm) && $stt === 'pending'
+                && ((float)($booking['deposit'] ?? 0) <= 0
+                    || (float)($booking['paid_amount'] ?? 0) + 0.0001 < (float)$booking['deposit'])): ?>
                 <form method="post" action="<?php echo route('admin/bookings/' . $id . '/confirm'); ?>" class="d-inline">
                     <button class="btn btn-success" type="submit">✅ Xác nhận lịch</button>
                 </form>
