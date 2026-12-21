@@ -126,19 +126,30 @@
                                                                 class="btn btn-sm btn-warning w-100 mt-2"
                                                                 data-bs-toggle="modal"
                                                                 data-bs-target="#<?php echo $modalId; ?>">
-                                                            Chọn thời gian thêm · <?php echo formatMoney($court['extension_quote']['amount']); ?>
+                                                            Thêm giờ · <?php echo formatMoney($court['extension_quote']['amount']); ?>
                                                         </button>
                                                     <?php else: ?>
                                                         <button type="button"
                                                                 class="btn btn-sm btn-warning w-100 mt-2"
                                                                 data-bs-toggle="modal"
                                                                 data-bs-target="#<?php echo $modalId; ?>">
-                                                            Chọn thời gian thêm
+                                                            Thêm giờ
                                                         </button>
                                                     <?php endif; ?>
                                                     <?php if (empty($court['extension_quote']['success'])): ?>
                                                         <div class="alert alert-warning small mt-2 mb-0 py-2">
-                                                            <?php echo e($court['extension_quote']['error'] ?? 'Không thể gia hạn khung giờ tiếp theo.'); ?>
+                                                            <?php
+                                                            $extensionError = $court['extension_quote']['error'] ?? '';
+                                                            if (str_contains($extensionError, 'đã có lịch')) {
+                                                                echo 'Khung giờ tiếp theo đã có khách đặt.';
+                                                            } elseif (str_contains($extensionError, 'giờ hoạt động')) {
+                                                                echo 'Đã hết giờ hoạt động của sân.';
+                                                            } elseif (str_contains($extensionError, 'bị khóa')) {
+                                                                echo 'Khung giờ tiếp theo đang bị khóa.';
+                                                            } else {
+                                                                echo 'Khung giờ tiếp theo hiện không khả dụng.';
+                                                            }
+                                                            ?>
                                                         </div>
                                                     <?php endif; ?>
                                                     <div class="modal fade" id="<?php echo $modalId; ?>" tabindex="-1" aria-hidden="true">
@@ -158,13 +169,23 @@
                                                                     </div>
 
                                                                     <div class="mb-3">
-                                                                        <label class="form-label fw-semibold" for="minutes-<?php echo $modalId; ?>">Thời gian khách muốn thêm</label>
+                                                                        <label class="form-label fw-semibold" for="minutes-<?php echo $modalId; ?>">Thêm giờ</label>
                                                                         <select class="form-select extension-minutes" id="minutes-<?php echo $modalId; ?>">
                                                                             <option value="30">30 phút</option>
                                                                             <option value="60" selected>1 tiếng (60 phút)</option>
                                                                             <option value="90">1 tiếng 30 phút</option>
                                                                             <option value="120">2 tiếng (120 phút)</option>
                                                                         </select>
+                                                                        <div class="mt-2 small fw-semibold text-success extension-price"
+                                                                             data-quotes='<?php echo htmlspecialchars(json_encode($court['extension_quotes'] ?? [], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>'
+                                                                             data-transfer-quotes='<?php echo htmlspecialchars(json_encode($court['transfer_extension_quotes'] ?? [], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>'>
+                                                                            <?php
+                                                                            $defaultQuote = $court['extension_quotes'][60] ?? null;
+                                                                            if ($defaultQuote && !empty($defaultQuote['success'])) {
+                                                                                echo 'Chi phí gia hạn: ' . formatMoney($defaultQuote['amount']);
+                                                                            }
+                                                                            ?>
+                                                                        </div>
                                                                     </div>
                                                                     <div class="border-top pt-3">
                                                                         <div class="fw-semibold mb-2">Chuyển sang sân trống cùng loại (<?php echo (int)$p['type']; ?> người)</div>
@@ -183,12 +204,15 @@
                                                                                 <input type="hidden" name="minutes" value="60" class="extension-minutes-value">
                                                                                 <div class="row g-2">
                                                                                 <?php foreach ($filteredOptions as $option): ?>
-                                                                                    <div class="col-12 col-md-6">
+                                                                                    <?php $targetKey = (int)$option['pitch_id'] . ':' . (int)$option['court_number']; ?>
+                                                                                    <div class="col-12 col-md-6 transfer-choice"
+                                                                                         data-target="<?php echo $targetKey; ?>"
+                                                                                         data-quotes='<?php echo htmlspecialchars(json_encode($court['transfer_extension_quotes'][$targetKey] ?? [], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>'>
                                                                                         <label class="btn btn-outline-primary w-100 text-start transfer-option">
                                                                                             <input type="radio"
                                                                                                    class="form-check-input me-2 transfer-radio"
-                                                                                                   name="target"
-                                                                                                   value="<?php echo (int)$option['pitch_id']; ?>:<?php echo (int)$option['court_number']; ?>">
+                                                                                                   name="target-<?php echo (int)$b['id']; ?>"
+                                                                                                   value="<?php echo $targetKey; ?>">
                                                                                             <span>
                                                                                                 <span class="fw-semibold"><?php echo e($option['pitch_name']); ?></span>
                                                                                                 <span class="d-block small">Sân <?php echo (int)$option['court_number']; ?> · Chuyển + thêm thời gian đã chọn</span>
@@ -196,6 +220,9 @@
                                                                                         </label>
                                                                                     </div>
                                                                                 <?php endforeach; ?>
+                                                                                <div class="col-12 small text-muted d-none transfer-no-options">
+                                                                                    Không có sân trống trong khoảng thời gian đã chọn.
+                                                                                </div>
                                                                                 </div>
                                                                                 <input type="hidden" name="pitch_id" value="">
                                                                                 <input type="hidden" name="court_number" value="">
@@ -270,12 +297,71 @@
 
         document.querySelectorAll('.modal').forEach(function (modal) {
             var select = modal.querySelector('.extension-minutes');
-            if (!select) return;
-            select.addEventListener('change', function () {
+            var price = modal.querySelector('.extension-price');
+            if (!select || !price) return;
+            function updateTransferChoices() {
+                var choices = modal.querySelectorAll('.transfer-choice');
+                var emptyMessage = modal.querySelector('.transfer-no-options');
+                var hasAvailableChoice = false;
+                choices.forEach(function (choice) {
+                    var targetQuotes = {};
+                    try {
+                        targetQuotes = JSON.parse(choice.dataset.quotes || '{}');
+                    } catch (error) {
+                        targetQuotes = {};
+                    }
+                    var quote = targetQuotes[select.value];
+                    var available = Boolean(quote && quote.success);
+                    var radio = choice.querySelector('.transfer-radio');
+                    choice.classList.toggle('d-none', !available);
+                    radio.disabled = !available;
+                    if (!available && radio.checked) {
+                        radio.checked = false;
+                        var form = choice.closest('.transfer-confirm-form');
+                        form.querySelector('[name="pitch_id"]').value = '';
+                        form.querySelector('[name="court_number"]').value = '';
+                        form.querySelector('.transfer-confirm-btn').disabled = true;
+                    }
+                    hasAvailableChoice = hasAvailableChoice || available;
+                });
+                if (emptyMessage) {
+                    emptyMessage.classList.toggle('d-none', hasAvailableChoice);
+                }
+            }
+            function updatePrice() {
+                var baseQuotes = {};
+                var transferQuotes = {};
+                try {
+                    baseQuotes = JSON.parse(price.dataset.quotes || '{}');
+                    transferQuotes = JSON.parse(price.dataset.transferQuotes || '{}');
+                } catch (error) {
+                    baseQuotes = {};
+                    transferQuotes = {};
+                }
+
+                updateTransferChoices();
+                var selectedTarget = modal.querySelector('.transfer-radio:checked');
+                var quotes = selectedTarget
+                    ? (transferQuotes[selectedTarget.value] || {})
+                    : baseQuotes;
+                var quote = quotes[select.value];
+                if (quote && quote.success) {
+                    var amount = new Intl.NumberFormat('vi-VN').format(Number(quote.amount || 0));
+                    price.className = 'mt-2 small fw-semibold text-success extension-price';
+                    price.textContent = 'Chi phí gia hạn: ' + amount + ' đ';
+                } else {
+                    price.className = 'd-none extension-price';
+                    price.textContent = '';
+                }
                 modal.querySelectorAll('.extension-minutes-value').forEach(function (input) {
                     input.value = select.value;
                 });
+            }
+            select.addEventListener('change', updatePrice);
+            modal.querySelectorAll('.transfer-radio').forEach(function (radio) {
+                radio.addEventListener('change', updatePrice);
             });
+            updatePrice();
         });
     })();
 </script>

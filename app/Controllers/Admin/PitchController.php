@@ -110,12 +110,23 @@ class PitchController extends Controller
                     && $courtBooking['status'] === Booking::STATUS_IN_PROGRESS
                     ? $booking->getExtensionQuote((int)$courtBooking['id'])
                     : null;
+                $extensionQuotes = [];
+                if ($courtBooking
+                    && $courtBooking['status'] === Booking::STATUS_IN_PROGRESS) {
+                    foreach ([30, 60, 90, 120] as $minutes) {
+                        $extensionQuotes[$minutes] = $booking->getExtensionQuote(
+                            (int)$courtBooking['id'],
+                            $minutes
+                        );
+                    }
+                }
                 $courts[] = [
                     'number'   => $c,
                     'busy'     => $courtBooking !== null,
                     'expired'  => $isExpired,
                     'booking'  => $courtBooking,
                     'extension_quote' => $extensionQuote,
+                    'extension_quotes' => $extensionQuotes,
                     'upcoming' => $upcomingByCourt[$c] ?? null,
                 ];
             }
@@ -147,6 +158,37 @@ class PitchController extends Controller
                 ];
             }
         }
+
+        foreach ($board as &$item) {
+            $pitchType = (int)$item['pitch']['type'];
+            foreach ($item['courts'] as &$court) {
+                $court['transfer_extension_quotes'] = [];
+                if (empty($court['booking'])
+                    || $court['booking']['status'] !== Booking::STATUS_IN_PROGRESS) {
+                    continue;
+                }
+
+                foreach ($transferOptionsByType[$pitchType] ?? [] as $option) {
+                    if ((int)$option['pitch_id'] === (int)$item['pitch']['id']
+                        && (int)$option['court_number'] === (int)$court['number']) {
+                        continue;
+                    }
+
+                    $targetKey = (int)$option['pitch_id'] . ':' . (int)$option['court_number'];
+                    foreach ([30, 60, 90, 120] as $minutes) {
+                        $court['transfer_extension_quotes'][$targetKey][$minutes] =
+                            $booking->getTransferExtensionQuote(
+                                (int)$court['booking']['id'],
+                                (int)$option['pitch_id'],
+                                (int)$option['court_number'],
+                                $minutes
+                            );
+                    }
+                }
+            }
+            unset($court);
+        }
+        unset($item);
 
         return view('admin.pitches.operating', [
             'board'        => $board,
