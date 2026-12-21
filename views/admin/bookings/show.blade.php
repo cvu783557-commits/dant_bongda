@@ -9,7 +9,15 @@ $bookingServicesTotal = array_sum(array_map(
     static fn ($item) => (float)$item['subtotal'],
     $bookingServices ?? []
 ));
-$pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
+$pitchTotal = isset($pitchTotal)
+    ? (float)$pitchTotal
+    : max(0, (float)$booking['total_price'] - $bookingServicesTotal);
+$bookingExtensions = $bookingExtensions ?? [];
+$bookingExtensionTotal = (float)($bookingExtensionTotal ?? 0);
+$baseEndTime = !empty($bookingExtensions)
+    ? $bookingExtensions[0]['start_time']
+    : $booking['end_time'];
+$originalHours = \App\Models\Booking::calcHoursDiff($booking['start_time'], $baseEndTime);
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
@@ -241,9 +249,29 @@ $pitchTotal = max(0, (float)$booking['total_price'] - $bookingServicesTotal);
                 $displayRemaining = $seriesSummary ? max(0, $displayTotal - $displayPaid) : $remaining;
                 ?>
                 <div class="d-flex justify-content-between py-2 border-bottom">
-                    <span class="text-muted">Giá sân (<?php echo $hours; ?> giờ × <?php echo formatMoney($booking['price_per_hour'] ?? 0); ?>/giờ)</span>
+                    <span class="text-muted">Tiền sân (giờ đặt ban đầu: <?php echo $originalHours; ?> giờ)</span>
                     <span class="fw-semibold"><?php echo formatMoney($pitchTotal); ?></span>
                 </div>
+                <?php foreach ($bookingExtensions as $extension): ?>
+                    <?php
+                    $extensionMinutes = max(
+                        0,
+                        (int)((strtotime('1970-01-01 ' . $extension['end_time'])
+                            - strtotime('1970-01-01 ' . $extension['start_time'])) / 60)
+                    );
+                    $extensionDuration = $extensionMinutes % 60 === 0
+                        ? (int)($extensionMinutes / 60) . ' giờ'
+                        : ($extensionMinutes >= 60
+                            ? intdiv($extensionMinutes, 60) . ' giờ ' . ($extensionMinutes % 60) . ' phút'
+                            : $extensionMinutes . ' phút');
+                    ?>
+                    <div class="d-flex justify-content-between py-2 border-bottom">
+                        <span class="text-muted">
+                            Tiền thêm giờ (<?php echo e(substr((string)$extension['start_time'], 0, 5)); ?>–<?php echo e(substr((string)$extension['end_time'], 0, 5)); ?>, <?php echo e($extensionDuration); ?>)
+                        </span>
+                        <span class="fw-semibold"><?php echo formatMoney($extension['amount']); ?></span>
+                    </div>
+                <?php endforeach; ?>
                 <?php if ($bookingServicesTotal > 0): ?>
                     <?php foreach ($bookingServices as $item): ?>
                         <div class="d-flex justify-content-between py-2 border-bottom">

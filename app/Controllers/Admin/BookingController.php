@@ -1352,9 +1352,23 @@ class BookingController extends Controller
             ? max(0, $seriesSummary['total_price'] - $seriesSummary['paid_amount'])
             : Booking::calcRemaining($booking['total_price'], $booking['paid_amount']);
 
+        $bookingServices = $this->bookingService->allByBooking((int)$booking['id']);
+        $bookingExtensions = $this->booking->getExtensionsForBooking((int)$booking['id']);
+        $bookingExtensionTotal = array_sum(array_map(
+            static fn ($item) => (float)$item['amount'],
+            $bookingExtensions
+        ));
+        $bookingServicesTotal = array_sum(array_map(
+            static fn ($item) => (float)$item['subtotal'],
+            $bookingServices
+        ));
+
         return view('admin.bookings.show', [
             'booking'         => $booking,
-            'bookingServices' => $this->bookingService->allByBooking((int)$booking['id']),
+            'bookingServices' => $bookingServices,
+            'bookingExtensions' => $bookingExtensions,
+            'bookingExtensionTotal' => $bookingExtensionTotal,
+            'pitchTotal' => max(0, (float)$booking['total_price'] - $bookingServicesTotal - $bookingExtensionTotal),
             'paymentTransactions' => $this->booking->getPaymentTransactions((int)$booking['id']),
             'customer'        => $customer,
             'history'         => array_filter($history, fn($h) => (int)$h['id'] !== (int)$booking['id']),
