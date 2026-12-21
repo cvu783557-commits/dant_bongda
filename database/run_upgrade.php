@@ -261,6 +261,38 @@ function ensureUserEmail($pdo) {
         }
     }
 }
+function ensureUserEmailVerification($pdo) {
+    $columns = [
+        'email_verified_at' => 'DATETIME NULL DEFAULT NULL AFTER email',
+        'pending_email' => 'VARCHAR(100) NULL DEFAULT NULL AFTER email_verified_at',
+        'email_verification_token_hash' => 'CHAR(64) NULL DEFAULT NULL AFTER pending_email',
+        'email_verification_expires_at' => 'DATETIME NULL DEFAULT NULL AFTER email_verification_token_hash',
+        'email_verification_sent_at' => 'DATETIME NULL DEFAULT NULL AFTER email_verification_expires_at',
+    ];
+
+    foreach ($columns as $name => $definition) {
+        if (!columnExists($pdo, 'users', $name)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN `{$name}` {$definition}");
+            stepOK("Thêm users.{$name}");
+        }
+    }
+
+    $indexes = $pdo->query("SHOW INDEX FROM users")->fetchAll(PDO::FETCH_ASSOC);
+    $hasVerificationIndex = false;
+    foreach ($indexes as $index) {
+        if (($index['Key_name'] ?? '') === 'uq_users_email_verification_token_hash') {
+            $hasVerificationIndex = true;
+            break;
+        }
+    }
+    if (!$hasVerificationIndex) {
+        $pdo->exec(
+            'CREATE UNIQUE INDEX uq_users_email_verification_token_hash
+             ON users (email_verification_token_hash)'
+        );
+        stepOK("Thêm index mã xác thực email");
+    }
+}
 function ensureUserAdminRoles($pdo) {
     $roleColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch(PDO::FETCH_ASSOC);
     if (!$roleColumn) {
@@ -695,6 +727,7 @@ try {
     }
     ensurePendingUserStatus($pdo);
     ensureUserEmail($pdo);
+    ensureUserEmailVerification($pdo);
     ensureUniqueUsernames($pdo);
     ensureUserAdminRoles($pdo);
 
