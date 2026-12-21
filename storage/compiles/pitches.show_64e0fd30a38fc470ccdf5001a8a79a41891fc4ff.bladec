@@ -25,9 +25,16 @@
  .slot-select:not(:disabled) { cursor: pointer; }
  .slot-select:disabled { cursor: not-allowed; opacity: .75; }
  .slot-select.is-selected {
- background-color: #198754;
- border-color: #146c43;
- color: #fff;
+ background-color: #198754 !important;
+ border: 3px solid #000 !important;
+ box-shadow: inset 0 0 0 1px #000 !important;
+ color: #fff !important;
+ }
+ .slot-select.is-selected-range-start {
+ border-left-color: #000 !important;
+ }
+ .slot-select.is-selected-range-end {
+ border-right-color: #000 !important;
  }
  .weekday-slot-option {
  border: 1px solid #ced4da;
@@ -212,9 +219,6 @@
  </tbody>
  </table>
  </div>
- <div class="mt-3">
- <a href="#bookingForm" class="btn btn-success btn-lg w-100 fw-bold">Đặt sân ngay</a>
- </div>
  <div class="small text-muted mt-3 mb-0">
  Chi phí đã bao gồm:<br>
  - Sân bóng theo giờ đã chọn<br>
@@ -281,12 +285,13 @@
  </div>
  <?php endif; ?>
 
- <form method="get" action="" class="mb-4">
+ <form method="get" action="" class="mb-4" id="statusViewForm">
  <label class="form-label fw-semibold">Xem tình trạng sân theo ngày:</label>
  <div class="row g-2">
  <div class="col-sm-6">
  <input type="date"
  name="date"
+ id="statusViewDate"
  value="<?php echo htmlspecialchars($date); ?>"
  min="<?php echo date('Y-m-d'); ?>"
  <?php if (!empty($merge)): ?>max="<?php echo e($merge['merge_date']); ?>"<?php endif; ?>
@@ -528,7 +533,7 @@
  <?php endforeach; ?>
  </div>
  <div class="mt-3 small text-muted">
- Bấm một khung giờ để chọn; bấm khung liền kề để nối thêm giờ. Khung đang diễn ra chỉ đặt được thời gian còn lại; khung đã đặt không thể chọn.
+ Bấm một khung giờ để chọn; bấm khung khác để đổi sang khung đó. Khung đang diễn ra chỉ đặt được thời gian còn lại; khung đã đặt không thể chọn.
  </div>
  </div>
  <?php endif; ?>
@@ -732,6 +737,46 @@
  const slotButtons = [...document.querySelectorAll('.slot-select:not(:disabled)')];
  const serviceInputs = Array.from(document.querySelectorAll('.service-select'));
  const serviceQuantityInputs = Array.from(document.querySelectorAll('.service-quantity'));
+ const statusViewForm = document.getElementById('statusViewForm');
+ const statusViewDate = document.getElementById('statusViewDate');
+
+ function addStatusViewHidden(name, value){
+ if(value === null || value === undefined) return;
+ const input = document.createElement('input');
+ input.type = 'hidden';
+ input.name = name;
+ input.value = String(value);
+ statusViewForm.appendChild(input);
+ }
+
+ if(statusViewForm){
+ statusViewForm.addEventListener('submit', function(){
+ addStatusViewHidden('booking_mode', modeEl.value);
+ if(modeEl.value !== 'single'){
+ addStatusViewHidden('booking_start_date', startDateEl.value);
+ }
+ selectedWeekdays().forEach(function(weekday){
+ addStatusViewHidden('booking_weekdays[]', weekday);
+ });
+ weekdaySlotInputs
+ .filter(input => input.checked)
+ .forEach(input => {
+ addStatusViewHidden(
+ 'booking_weekday_slots[' + input.dataset.weekday + '][]',
+ input.value
+ );
+ });
+ });
+ }
+
+ if(statusViewDate){
+ statusViewDate.addEventListener('change', function(){
+ if(modeEl.value !== 'single' && statusViewDate.value){
+ startDateEl.value = statusViewDate.value;
+ startDateEl.dispatchEvent(new Event('change', {bubbles: true}));
+ }
+ });
+ }
 
  function fmtMoney(n){
  return n.toLocaleString('vi-VN') + ' ₫';
@@ -808,6 +853,14 @@
  const selected = selectedStart !== null && selectedEnd !== null
  && slotStart < selectedEnd && slotEnd > selectedStart;
  button.classList.toggle('is-selected', selected);
+ button.classList.toggle(
+ 'is-selected-range-start',
+ selected && slotStart === selectedStart
+ );
+ button.classList.toggle(
+ 'is-selected-range-end',
+ selected && slotEnd === selectedEnd
+ );
  button.setAttribute('aria-pressed', selected ? 'true' : 'false');
  });
  }
@@ -844,13 +897,7 @@
  return;
  }
 
- if(selectedStart !== null && selectedEnd !== null && selectedEnd > selectedStart
- && (slotStart === selectedEnd || slotEnd === selectedStart)){
- startEl.value = slotEnd === selectedStart
- ? (isLateSlot ? earliestStartTime : button.dataset.slotStart)
- : startEl.value;
- endEl.value = slotStart === selectedEnd ? button.dataset.slotEnd : endEl.value;
- }else if(isLateSlot){
+ if(isLateSlot){
  startEl.value = earliestStartTime;
  endEl.value = button.dataset.slotEnd;
  }else{

@@ -144,6 +144,7 @@ $router->post('/admin/service-requests/sales',          AdminBookingController::
 $router->get('/admin/service-requests/sales/(\d+)/invoice', AdminBookingController::class . '@serviceSaleInvoice');
 $router->post('/admin/bookings/(\d+)/services',         AdminBookingController::class . '@addOperatingService');
 $router->post('/admin/bookings/(\d+)/extend',           AdminBookingController::class . '@extendOperatingBooking');
+$router->post('/admin/bookings/(\d+)/transfer-and-extend', AdminBookingController::class . '@transferAndExtendOperatingBooking');
 $router->post('/admin/service-requests/(\d+)/(accept|reject)', AdminBookingController::class . '@handleServiceRequest');
 $router->post('/admin/cancellation-requests/(\d+)/approve', AdminBookingController::class . '@approveCancellationRequest');
 $router->post('/admin/cancellation-requests/(\d+)/reject', AdminBookingController::class . '@rejectCancellationRequest');
