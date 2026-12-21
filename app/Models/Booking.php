@@ -370,6 +370,73 @@ class Booking extends Model
         return $this->extensionQuote($booking, $minutes);
     }
 
+    public function getTransferExtensionQuote(int $bookingId, int $targetPitchId, int $targetCourtNumber, int $minutes): array
+    {
+        $booking = $this->connection->executeQuery(
+            "SELECT b.*, source.type AS pitch_type,
+                    target.id AS target_pitch_id, target.type AS target_type,
+                    target.opening_time AS target_opening_time,
+                    target.closing_time AS target_closing_time,
+                    target.price_per_hour AS target_price_per_hour
+             FROM {$this->table} b
+             INNER JOIN pitches source ON source.id = b.pitch_id
+             INNER JOIN pitches target ON target.id = ?
+             WHERE b.id = ? AND target.status = 'active'
+             LIMIT 1",
+            [$targetPitchId, $bookingId]
+        )->fetchAssociative();
+        if (!$booking) {
+            return ['success' => false, 'error' => 'Không tìm thấy sân chuyển đến.'];
+        }
+        if ((int)$booking['pitch_type'] !== (int)$booking['target_type']) {
+            return ['success' => false, 'error' => 'Sân chuyển đến không cùng loại.'];
+        }
+
+        $targetCourtNumber = max(1, $targetCourtNumber);
+        $fieldCount = (int)$this->connection->executeQuery(
+            'SELECT field_count FROM pitches WHERE id = ?',
+            [$targetPitchId]
+        )->fetchOne();
+        if ($targetCourtNumber > max(1, $fieldCount)) {
+            return ['success' => false, 'error' => 'Sân con chuyển đến không tồn tại.'];
+        }
+
+        $booking['pitch_id'] = $targetPitchId;
+        $booking['court_number'] = $targetCourtNumber;
+        $booking['opening_time'] = $booking['target_opening_time'];
+        $booking['closing_time'] = $booking['target_closing_time'];
+        $booking['price_per_hour'] = $booking['target_price_per_hour'];
+        $quote = $this->extensionQuote($booking, $minutes);
+        if (!$quote['success']) {
+            return $quote;
+        }
+
+        $overlap = $this->checkOverlap(
+            $targetPitchId,
+            $booking['booking_date'],
+            $booking['start_time'],
+            $quote['end_time'],
+            $bookingId,
+            $targetCourtNumber
+        );
+        if ($overlap) {
+            return ['success' => false, 'error' => 'Sân chuyển đến đã có lịch trong khoảng thời gian này.'];
+        }
+
+        $lock = $this->checkPitchLockOverlap(
+            $targetPitchId,
+            $booking['booking_date'],
+            $booking['start_time'],
+            $quote['end_time'],
+            $targetCourtNumber
+        );
+        if ($lock) {
+            return ['success' => false, 'error' => 'Sân chuyển đến đang bị khóa trong khoảng thời gian này.'];
+        }
+
+        return $quote;
+    }
+
     public function transferAndExtendActiveBooking(int $bookingId, int $targetPitchId, int $targetCourtNumber, int $adminId, int $minutes = 60): array
     {
         try {

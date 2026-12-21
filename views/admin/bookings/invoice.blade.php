@@ -70,15 +70,27 @@ $remaining = (float)$remaining;
                 </thead>
                 <tbody>
                     <tr>
-                        <td>Thuê sân</td>
-                        <td class="text-end"><?php echo e(substr((string)$booking['start_time'], 0, 5)); ?>–<?php echo e(substr((string)$baseEndTime, 0, 5)); ?></td>
+                        <td>Giờ đặt sân ban đầu</td>
+                        <td class="text-end"><?php echo e(substr((string)$booking['start_time'], 0, 5)); ?>–<?php echo e(substr((string)$baseEndTime, 0, 5)); ?> (giờ đặt)</td>
                         <td class="text-end"><?php echo formatMoney($pitchTotal); ?></td>
                         <td class="text-end"><?php echo formatMoney($pitchTotal); ?></td>
                     </tr>
                     <?php foreach ($extensions as $extension): ?>
                         <tr>
-                            <td>Gia hạn thuê sân</td>
-                            <td class="text-end"><?php echo e(substr((string)$extension['start_time'], 0, 5)); ?>–<?php echo e(substr((string)$extension['end_time'], 0, 5)); ?> (1 giờ)</td>
+                            <td>Giờ thêm (gia hạn)</td>
+                            <?php
+                            $extensionMinutes = max(
+                                0,
+                                (int)((strtotime('1970-01-01 ' . $extension['end_time'])
+                                    - strtotime('1970-01-01 ' . $extension['start_time'])) / 60)
+                            );
+                            $extensionDuration = $extensionMinutes % 60 === 0
+                                ? (int)($extensionMinutes / 60) . ' giờ'
+                                : ($extensionMinutes >= 60
+                                    ? intdiv($extensionMinutes, 60) . ' giờ ' . ($extensionMinutes % 60) . ' phút'
+                                    : $extensionMinutes . ' phút');
+                            ?>
+                            <td class="text-end"><?php echo e(substr((string)$extension['start_time'], 0, 5)); ?>–<?php echo e(substr((string)$extension['end_time'], 0, 5)); ?> (<?php echo e($extensionDuration); ?>)</td>
                             <td class="text-end"><?php echo formatMoney($extension['amount']); ?></td>
                             <td class="text-end"><?php echo formatMoney($extension['amount']); ?></td>
                         </tr>
