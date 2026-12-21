@@ -90,6 +90,15 @@ class User extends Model
 
     public function isEmailVerified(int $id): bool
     {
+        $verifiedColumn = $this->connection->fetchOne(
+            "SELECT 1 FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+               AND COLUMN_NAME = 'email_verified_at'"
+        );
+        if (!$verifiedColumn) {
+            return false;
+        }
+
         return (bool)$this->connection->fetchOne(
             "SELECT 1 FROM {$this->table}
              WHERE id = ? AND email IS NOT NULL AND email <> '' AND email_verified_at IS NOT NULL",

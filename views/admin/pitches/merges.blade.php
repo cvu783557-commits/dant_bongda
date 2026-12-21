@@ -276,7 +276,7 @@
             && selected.every(option => option.dataset.address === selected[0].dataset.address);
         const types = selected.map(option => Number(option.dataset.type)).sort((a, b) => a - b).join('+');
         const elevenValid = selected.length === 2
-            && (types === '5+7' || types === '7+7');
+            && types === '7+7';
         const countValid = mergeType.value !== '11' || elevenValid;
         const eligible = selected.length >= 2 && addressesMatch && countValid;
         submit.disabled = !eligible;
@@ -285,7 +285,7 @@
             status.textContent = 'Chế độ sân 11 người cần chọn đúng hai sân.';
             status.className = 'form-text mt-2 text-danger';
         } else if (mergeType.value === '11' && !elevenValid) {
-            status.textContent = 'Sân 11 chỉ ghép hai sân 7 người hoặc một sân 7 với một sân 5.';
+            status.textContent = 'Sân 11 bắt buộc ghép đúng hai sân 7 người.';
             status.className = 'form-text mt-2 text-danger';
         } else if (selected.length < 2) {
             status.textContent = 'Chọn ít nhất hai sân cùng địa chỉ; admin sẽ kiểm tra lịch trống.';
@@ -315,6 +315,7 @@ document.querySelectorAll('.request-assign-form').forEach(form => {
     const submit = form.querySelector('.request-assign-submit');
     const update = () => {
         const selected = options.filter(option => option.checked);
+        const availableCount = options.filter(option => !option.disabled).length;
         const total = selected.reduce((sum, option) => sum + Number(option.dataset.price || 0), 0);
         price.value = String(total);
         if (!name.dataset.edited) {
@@ -326,18 +327,30 @@ document.querySelectorAll('.request-assign-form').forEach(form => {
             && selected[0].dataset.address !== ''
             && selected.every(option => option.dataset.address === selected[0].dataset.address);
         const types = selected.map(option => Number(option.dataset.type)).sort((a, b) => a - b).join('+');
-        const valid11 = types === '5+7' || types === '7+7';
+        const valid11 = types === '7+7';
         submit.disabled = selected.length !== 2 || !sameAddress || !valid11;
-        status.textContent = selected.length !== 2
-            ? 'Chọn đúng hai sân đang trống.'
-            : (!sameAddress
-                ? 'Chọn hai sân cùng địa chỉ.'
-                : (!valid11
-                    ? 'Chỉ ghép hai sân 7 người hoặc một sân 7 với một sân 5.'
-                    : 'Hai sân cùng địa chỉ và đang trống; máy chủ sẽ kiểm tra lại lịch trước khi ghép.'));
+        if (availableCount === 0) {
+            status.textContent = 'Cả hai sân 7 người đều đã được đặt hoặc khóa trong khung giờ này. Vui lòng khách đổi khung giờ; không thể đổi sang sân ghép khác.';
+        } else if (availableCount === 1) {
+            status.textContent = 'Có một sân 7 người đã được đặt hoặc khóa. Vui lòng khách đổi khung giờ ghép.';
+        } else {
+            status.textContent = selected.length !== 2
+                ? 'Chọn đúng hai sân đang trống.'
+                : (!sameAddress
+                    ? 'Chọn hai sân cùng địa chỉ.'
+                    : (!valid11
+                        ? 'Sân 11 bắt buộc ghép đúng hai sân 7 người.'
+                        : 'Hai sân cùng địa chỉ và đang trống; máy chủ sẽ kiểm tra lại lịch trước khi ghép.'));
+        }
         status.className = 'small mt-2 ' + (submit.disabled ? 'text-danger' : 'text-success');
     };
-    options.forEach(option => option.addEventListener('change', update));
+    options.forEach(option => option.addEventListener('change', () => {
+        const selected = options.filter(item => item.checked);
+        if (selected.length > 2) {
+            option.checked = false;
+        }
+        update();
+    }));
     name.addEventListener('input', () => { name.dataset.edited = '1'; });
     update();
 });

@@ -37,13 +37,23 @@ class PitchMerge extends Model
         $pitches = $this->connection->executeQuery(
             "SELECT p.id, p.name, p.type, p.price_per_hour, p.address, p.field_count
              FROM pitches p
-             WHERE p.status = 'active' AND p.is_merged = 0 AND p.type IN (5, 7)
+             WHERE p.status = 'active' AND p.is_merged = 0 AND p.type = 7
              ORDER BY p.address, p.name, p.id"
         )->fetchAllAssociative();
         $courts = [];
+        $selectedAddress = '';
         foreach ($pitches as $pitch) {
             $fieldCount = max(1, (int)$pitch['field_count']);
             for ($courtNumber = 1; $courtNumber <= $fieldCount; $courtNumber++) {
+                if ($selectedAddress === '') {
+                    $selectedAddress = trim((string)$pitch['address']);
+                }
+                if ($selectedAddress === '' || trim((string)$pitch['address']) !== $selectedAddress) {
+                    continue;
+                }
+                if (count($courts) >= 2) {
+                    break 2;
+                }
                 $booking = $this->connection->executeQuery(
                     "SELECT id FROM bookings
                      WHERE pitch_id = ? AND court_number = ? AND booking_date = ?
@@ -212,8 +222,8 @@ class PitchMerge extends Model
                     $types[] = (int)$pitchByIdForCourts[$pitchId]['type'];
                 }
                 sort($types);
-                if (!($types === [5, 7] || $types === [7, 7])) {
-                    throw new \RuntimeException('Sân 11 người chỉ ghép được tổ hợp hai sân 7 người hoặc một sân 7 người với một sân 5 người.');
+                if ($types !== [7, 7]) {
+                    throw new \RuntimeException('Sân 11 người bắt buộc ghép đúng hai sân 7 người.');
                 }
                 $capacity = 11;
             }
@@ -222,6 +232,7 @@ class PitchMerge extends Model
                 throw new \RuntimeException('Tổng sức chứa sân ghép vượt giới hạn cho phép.');
             }
 
+            $conflictingComponents = [];
             foreach ($componentKeys as $key) {
                 [$pitchId, $courtNumber] = array_map('intval', explode(':', $key));
                 $overlap = $this->connection->executeQuery(
@@ -232,7 +243,9 @@ class PitchMerge extends Model
                     [$pitchId, $courtNumber, $data['merge_date'], $data['end_time'], $data['start_time']]
                 )->fetchAssociative();
                 if ($overlap) {
-                    throw new \RuntimeException('Một sân đã có lịch đặt trong khung giờ này.');
+                    $pitch = $pitchByIdForCourts[$pitchId];
+                    $conflictingComponents[$key] = $pitch['name'] . ' - Sân ' . $courtNumber . ' (đã được đặt)';
+                    continue;
                 }
 
                 $lock = $this->connection->executeQuery(
@@ -243,8 +256,18 @@ class PitchMerge extends Model
                     [$pitchId, $courtNumber, $data['merge_date'], $data['end_time'], $data['start_time']]
                 )->fetchAssociative();
                 if ($lock) {
-                    throw new \RuntimeException('Một sân đã bị khóa trong khung giờ này.');
+                    $pitch = $pitchByIdForCourts[$pitchId];
+                    $conflictingComponents[$key] = $pitch['name'] . ' - Sân ' . $courtNumber . ' (đang khóa)';
                 }
+            }
+            if ($conflictingComponents) {
+                if ($mergedType === '11' && count($conflictingComponents) === 2) {
+                    throw new \RuntimeException('Cả hai sân 7 người thành phần đều đã được đặt hoặc khóa trong khung giờ này. Vui lòng khách đổi khung giờ; không thể đổi sang sân ghép khác.');
+                }
+                throw new \RuntimeException(
+                    implode(', ', array_values($conflictingComponents))
+                    . ' đã có lịch trùng. Vui lòng đổi khung giờ ghép; sân 11 bắt buộc ghép hai sân 7 người.'
+                );
             }
 
             $name = trim((string)$data['name']);
