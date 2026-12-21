@@ -126,14 +126,14 @@
                                                                 class="btn btn-sm btn-warning w-100 mt-2"
                                                                 data-bs-toggle="modal"
                                                                 data-bs-target="#<?php echo $modalId; ?>">
-                                                            Thêm 1 giờ · <?php echo formatMoney($court['extension_quote']['amount']); ?>
+                                                            Chọn thời gian thêm · <?php echo formatMoney($court['extension_quote']['amount']); ?>
                                                         </button>
                                                     <?php else: ?>
                                                         <button type="button"
                                                                 class="btn btn-sm btn-warning w-100 mt-2"
                                                                 data-bs-toggle="modal"
                                                                 data-bs-target="#<?php echo $modalId; ?>">
-                                                            Thêm 1 giờ
+                                                            Chọn thời gian thêm
                                                         </button>
                                                     <?php endif; ?>
                                                     <?php if (empty($court['extension_quote']['success'])): ?>
@@ -158,11 +158,20 @@
                                                                     </div>
 
                                                                     <?php if (!empty($court['extension_quote']['success'])): ?>
+                                                                        <div class="mb-3">
+                                                                            <label class="form-label fw-semibold" for="minutes-<?php echo $modalId; ?>">Thời gian khách muốn thêm</label>
+                                                                            <select class="form-select extension-minutes" id="minutes-<?php echo $modalId; ?>">
+                                                                                <option value="30">30 phút</option>
+                                                                                <option value="60" selected>1 tiếng (60 phút)</option>
+                                                                                <option value="90">1 tiếng 30 phút</option>
+                                                                                <option value="120">2 tiếng (120 phút)</option>
+                                                                            </select>
+                                                                        </div>
                                                                         <form method="POST" action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/extend'); ?>" class="mb-3">
                                                                             <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                                                            <input type="hidden" name="minutes" value="60" class="extension-minutes-value">
                                                                             <button type="submit" class="btn btn-warning w-100">
-                                                                                Giữ sân hiện tại và thêm 1 giờ
-                                                                                · <?php echo formatMoney($court['extension_quote']['amount']); ?>
+                                                                                Giữ sân hiện tại và thêm thời gian đã chọn
                                                                             </button>
                                                                         </form>
                                                                     <?php endif; ?>
@@ -171,8 +180,8 @@
                                                                         <div class="fw-semibold mb-2">Chuyển sang sân trống cùng loại (<?php echo (int)$p['type']; ?> người)</div>
                                                                         <?php
                                                                         $options = $transferOptionsByType[(int)$p['type']] ?? [];
-                                                                        $filteredOptions = array_filter($options, static function ($option) use ($pitch, $court) {
-                                                                            return !((int)$option['pitch_id'] === (int)$pitch['id']
+                                                                        $filteredOptions = array_filter($options, static function ($option) use ($p, $court) {
+                                                                            return !((int)$option['pitch_id'] === (int)$p['id']
                                                                                 && (int)$option['court_number'] === (int)$court['number']);
                                                                         });
                                                                         ?>
@@ -181,6 +190,7 @@
                                                                                   action="<?php echo route('admin/bookings/' . (int)$b['id'] . '/transfer-and-extend'); ?>"
                                                                                   class="transfer-confirm-form">
                                                                                 <input type="hidden" name="_csrf_token" value="<?php echo e(csrfToken()); ?>">
+                                                                                <input type="hidden" name="minutes" value="60" class="extension-minutes-value">
                                                                                 <div class="row g-2">
                                                                                 <?php foreach ($filteredOptions as $option): ?>
                                                                                     <div class="col-12 col-md-6">
@@ -191,7 +201,7 @@
                                                                                                    value="<?php echo (int)$option['pitch_id']; ?>:<?php echo (int)$option['court_number']; ?>">
                                                                                             <span>
                                                                                                 <span class="fw-semibold"><?php echo e($option['pitch_name']); ?></span>
-                                                                                                <span class="d-block small">Sân <?php echo (int)$option['court_number']; ?> · Chuyển + thêm 1 giờ</span>
+                                                                                                <span class="d-block small">Sân <?php echo (int)$option['court_number']; ?> · Chuyển + thêm thời gian đã chọn</span>
                                                                                             </span>
                                                                                         </label>
                                                                                     </div>
@@ -200,7 +210,7 @@
                                                                                 <input type="hidden" name="pitch_id" value="">
                                                                                 <input type="hidden" name="court_number" value="">
                                                                                 <button type="submit" class="btn btn-primary w-100 mt-3 transfer-confirm-btn" disabled>
-                                                                                    Xác nhận chuyển sân và thêm 1 giờ
+                                                                                    Xác nhận chuyển sân và thêm thời gian đã chọn
                                                                                 </button>
                                                                             </form>
                                                                         <?php else: ?>
@@ -264,6 +274,16 @@
                     pitchInput.value = target[0] || '';
                     courtInput.value = target[1] || '';
                     confirmButton.disabled = false;
+                });
+            });
+        });
+
+        document.querySelectorAll('.modal').forEach(function (modal) {
+            var select = modal.querySelector('.extension-minutes');
+            if (!select) return;
+            select.addEventListener('change', function () {
+                modal.querySelectorAll('.extension-minutes-value').forEach(function (input) {
+                    input.value = select.value;
                 });
             });
         });
